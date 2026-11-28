@@ -1,4 +1,5 @@
 import { postgresAdapter } from '@payloadcms/db-postgres'
+import { resendAdapter } from '@payloadcms/email-resend'
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 import { ro } from '@payloadcms/translations/languages/ro'
 import path from 'path'
@@ -45,6 +46,14 @@ export default buildConfig({
       connectionString: process.env.DATABASE_URL || '',
     },
   }),
+  // Fără cheie Resend (local), Payload doar scrie în consolă cui ar fi trimis emailul.
+  email: process.env.RESEND_API_KEY
+    ? resendAdapter({
+        apiKey: process.env.RESEND_API_KEY,
+        defaultFromAddress: process.env.EMAIL_FROM_ADDRESS || 'cereri@matekaprodistribution.ro',
+        defaultFromName: process.env.EMAIL_FROM_NAME || 'Mateka Pro Distribution',
+      })
+    : undefined,
   upload: {
     limits: {
       fileSize: 10_000_000, // 10 MB

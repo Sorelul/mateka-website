@@ -10,7 +10,7 @@ test.describe('Frontend', () => {
   })
 
   test('lista de cherestea calculează volumul', async ({ page }) => {
-    await page.goto('http://localhost:3000/cherestea/lista')
+    await page.goto('http://localhost:3000/oferta')
 
     await page.getByLabel('Tip').first().selectOption({ label: 'Scândură' })
     await page.getByLabel('Dimensiune').first().selectOption({ label: '2,5 × 15 cm' })

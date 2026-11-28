@@ -86,6 +86,31 @@ export const SiteSettings: GlobalConfig = {
             },
           ],
         },
+        {
+          label: 'Notificări',
+          fields: [
+            {
+              name: 'quoteNotificationEmails',
+              type: 'array',
+              label: 'Unde vin cererile de ofertă noi',
+              labels: { singular: 'Adresă', plural: 'Adrese' },
+              admin: {
+                description:
+                  'Fiecare adresă primește un email la fiecare cerere nouă, cu poza atașată. Dacă lista e goală, folosim emailul de contact.',
+              },
+              // Adresele interne nu apar în API-ul public al setărilor.
+              access: { read: ({ req }) => Boolean(req.user) },
+              fields: [{ name: 'email', type: 'email', label: 'Email', required: true }],
+            },
+            {
+              name: 'sendClientConfirmation',
+              type: 'checkbox',
+              label: 'Trimite clientului o confirmare pe email (dacă și-a lăsat adresa)',
+              defaultValue: true,
+              access: { read: ({ req }) => Boolean(req.user) },
+            },
+          ],
+        },
       ],
     },
   ],

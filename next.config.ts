@@ -13,6 +13,14 @@ const nextConfig: NextConfig = {
       bodySizeLimit: '11mb',
     },
   },
+  // Adrese de pe site-ul vechi care nu au corespondent 1:1 (restul păstrează aceeași formă).
+  async redirects() {
+    return [
+      { source: '/cherestea/lista', destination: '/oferta', permanent: true },
+      { source: '/eticheta-produs/:path*', destination: '/catalog', permanent: true },
+      { source: '/category/:path*', destination: '/', permanent: true },
+    ]
+  },
   images: {
     localPatterns: [
       {

@@ -5,20 +5,21 @@ import { telHref } from '@/lib/contact'
 import { getLumberCatalog } from '@/lib/lumber-catalog'
 import { getPhones, getSiteSettings } from '@/lib/site'
 
-import { LumberListForm } from './LumberListForm'
-
-export const revalidate = 3600
+import { QuoteForm } from './QuoteForm'
 
 export const metadata: Metadata = {
-  title: 'Lista de cherestea',
+  title: 'Cerere de ofertă',
   description:
-    'Alege tipul, dimensiunile și numărul de bucăți de cherestea. Calculăm volumul pe loc și îți trimitem prețul pentru cantitatea ta. Depozit în Tulcea.',
-  alternates: { canonical: '/cherestea/lista' },
+    'Fă lista de cherestea pe dimensiuni (volumul se calculează singur), adaugă produse din catalog sau trimite o poză cu lista. Îți trimitem prețul pentru cantitatea ta. Depozit în Tulcea.',
+  alternates: { canonical: '/oferta' },
 }
 
-export default async function LumberListPage() {
-  const [catalog, settings] = await Promise.all([getLumberCatalog(), getSiteSettings()])
+type SearchParams = Promise<{ produs?: string | string[] }>
+
+export default async function QuotePage({ searchParams }: { searchParams: SearchParams }) {
+  const [catalog, settings, params] = await Promise.all([getLumberCatalog(), getSiteSettings(), searchParams])
   const phones = getPhones(settings)
+  const initialProductId = Number(Array.isArray(params.produs) ? params.produs[0] : params.produs) || null
 
   return (
     <>
@@ -28,26 +29,27 @@ export default async function LumberListPage() {
             Acasă
           </Link>
           <span aria-hidden="true">/</span>
-          <Link href="/catalog/cherestea" className="hover:underline">
-            Cherestea
-          </Link>
-          <span aria-hidden="true">/</span>
           <span className="font-semibold text-foreground" aria-current="page">
-            Lista de cherestea
+            Cerere de ofertă
           </span>
         </nav>
         <p className="eyebrow mt-1.5 text-muted-foreground">Cherestea la bucată · preț pe m³</p>
-        <h1 className="display text-[clamp(2.6rem,4.6vw,4.25rem)]">Lista de cherestea</h1>
-        <p className="max-w-[40em] text-lg text-pretty text-[#4a453f]">
-          Adaugă câte un rând pentru fiecare dimensiune. Volumul se calculează singur. Prețul ți-l trimitem noi, în
-          funcție de cantitate.
+        <h1 className="display text-[clamp(2.6rem,4.6vw,4.25rem)]">Cerere de ofertă</h1>
+        <p className="max-w-[42em] text-lg text-pretty text-[#4a453f]">
+          Fă lista de cherestea pe dimensiuni (volumul se calculează singur), adaugă produse din catalog sau trimite o
+          poză cu lista ta. Prețul ți-l trimitem noi, pentru cantitatea ta.
         </p>
       </div>
       <div className="ruler h-3.5 bg-[length:100%_14px,100%_7px]" aria-hidden="true" />
 
       <div className="mx-auto flex max-w-7xl flex-wrap items-start gap-x-8 gap-y-6 px-4 pt-8 pb-18 sm:px-6 lg:px-8">
         <div className="min-w-0 flex-[999_1_600px]">
-          <LumberListForm catalog={catalog} phones={phones} responseTime={settings.responseTime ?? null} />
+          <QuoteForm
+            catalog={catalog}
+            phones={phones}
+            responseTime={settings.responseTime ?? null}
+            initialProductId={initialProductId}
+          />
         </div>
 
         <aside
@@ -58,12 +60,12 @@ export default async function LumberListPage() {
             Cum se face prețul
           </h2>
           <p className="text-base text-[#4a453f]">
-            Cheresteaua se vinde la bucată, dar prețul se calculează pe m³ și depinde de cantitate. De aceea nu îl
-            afișăm pe site.
+            Cheresteaua se vinde la bucată, dar prețul se calculează pe m³ și depinde de cantitate. La celelalte produse
+            prețul depinde tot de cantitate și de livrare. De aceea îl trimitem pe cerere.
           </p>
           <ol className="flex flex-col gap-3 text-base">
             {[
-              'Ne trimiți lista.',
+              'Ne trimiți cererea.',
               'Calculăm prețul pentru cantitatea ta.',
               settings.responseTime ? `Te sunăm ${settings.responseTime}.` : 'Te sunăm cu oferta.',
             ].map((step, index) => (
@@ -88,10 +90,10 @@ export default async function LumberListPage() {
             )}
             <div className="flex flex-col">
               <dt className="text-[13px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
-                Nu găsești o dimensiune?
+                Nu găsești o dimensiune sau un produs?
               </dt>
               <dd>
-                Scrie-o la Mesaj
+                Scrie-l la Mesaj
                 {phones[0] ? (
                   <>
                     {' '}

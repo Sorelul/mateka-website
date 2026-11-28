@@ -3,8 +3,6 @@ import {
   BrickWall,
   Flame,
   MapPin,
-  MessageCircle,
-  Navigation,
   Package,
   PaintRoller,
   Sailboat,
@@ -16,8 +14,9 @@ import Image from 'next/image'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 
+import { ContactSection } from '@/components/site/ContactSection'
 import { Button } from '@/components/ui/button'
-import { telHref, toE164, whatsappHref } from '@/lib/contact'
+import { telHref, toE164 } from '@/lib/contact'
 import { countLabel, formatSection, formatVolume, pieceVolumeM3 } from '@/lib/lumber'
 import { getHomeBrands, getPhones, getSiteSettings, getTopCategories } from '@/lib/site'
 import type { Media } from '@/payload-types'
@@ -92,7 +91,7 @@ export default async function HomePage() {
           </p>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-2">
             <Button asChild size="xl">
-              <Link href="/cherestea/lista">
+              <Link href="/oferta">
                 Fă lista de cherestea
                 <ArrowRight aria-hidden="true" />
               </Link>
@@ -155,7 +154,7 @@ export default async function HomePage() {
                 </p>
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-3 pt-1">
                   <Button asChild size="lg">
-                    <Link href="/cherestea/lista">Fă lista de cherestea</Link>
+                    <Link href="/oferta">Fă lista de cherestea</Link>
                   </Button>
                   <Link
                     href={`/catalog/${lumberCategory.slug}`}
@@ -212,7 +211,7 @@ export default async function HomePage() {
             </ol>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-1.5">
               <Button asChild size="xl">
-                <Link href="/cherestea/lista">
+                <Link href="/oferta">
                   Fă lista de cherestea
                   <ArrowRight aria-hidden="true" />
                 </Link>
@@ -296,75 +295,7 @@ export default async function HomePage() {
         </section>
       )}
 
-      {/* Vino la depozit */}
-      <section id="contact" className="border-t border-line bg-white">
-        <div className={`${container} flex flex-wrap gap-x-16 gap-y-10 py-20`}>
-          <div className="flex min-w-0 flex-[1_1_380px] flex-col gap-6">
-            <h2 className={sectionTitle}>Vino la depozit</h2>
-            <dl className="flex flex-col gap-4.5">
-              {settings.address && <ContactItem label="Adresă">{settings.address}</ContactItem>}
-              {phones.length > 0 && (
-                <ContactItem label="Telefon">
-                  <span className="flex flex-wrap gap-x-5 gap-y-1">
-                    {phones.map((phone) => (
-                      <a key={phone} href={telHref(phone)} className="hover:underline">
-                        {phone}
-                      </a>
-                    ))}
-                  </span>
-                </ContactItem>
-              )}
-              {settings.openingHours && (
-                <ContactItem label="Program">
-                  <span className="whitespace-pre-line">{settings.openingHours}</span>
-                </ContactItem>
-              )}
-            </dl>
-            <div className="flex flex-wrap gap-2.5">
-              {settings.wazeUrl && (
-                <Button asChild variant="outlineInk" size="lg">
-                  <a href={settings.wazeUrl}>
-                    <Navigation aria-hidden="true" />
-                    Waze
-                  </a>
-                </Button>
-              )}
-              {settings.mapsUrl && (
-                <Button asChild variant="outlineInk" size="lg">
-                  <a href={settings.mapsUrl}>
-                    <MapPin aria-hidden="true" />
-                    Google Maps
-                  </a>
-                </Button>
-              )}
-              {settings.whatsapp && (
-                <Button asChild variant="outlineInk" size="lg">
-                  <a href={whatsappHref(settings.whatsapp)}>
-                    <MessageCircle aria-hidden="true" />
-                    WhatsApp
-                  </a>
-                </Button>
-              )}
-            </div>
-          </div>
-          <a
-            href={settings.mapsUrl ?? '#contact'}
-            className="group relative min-h-[320px] min-w-0 flex-[1.3_1_420px] overflow-hidden rounded-lg bg-ink-soft"
-          >
-            <Image
-              src="/images/depozit-curte.jpg"
-              alt=""
-              fill
-              sizes="(min-width: 1040px) 50vw, 100vw"
-              className="object-cover object-[30%_60%] transition-transform duration-500 group-hover:scale-[1.02]"
-            />
-            <span className="absolute bottom-4 left-4 inline-flex items-center gap-2 rounded bg-ink px-3.5 py-2.5 font-semibold text-paper">
-              <MapPin className="size-5" aria-hidden="true" />
-              Deschide harta
-            </span>
-          </a>
-        </div>
-      </section>
+      <ContactSection settings={settings} phones={phones} />
     </>
   )
 }
@@ -380,14 +311,5 @@ function Benefit({ icon: Icon, title, children }: { icon: LucideIcon; title: str
         <p className="text-muted-foreground">{children}</p>
       </div>
     </li>
-  )
-}
-
-function ContactItem({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-0.5">
-      <dt className="text-[13px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">{label}</dt>
-      <dd className="text-xl font-semibold">{children}</dd>
-    </div>
   )
 }

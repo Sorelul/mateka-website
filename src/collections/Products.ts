@@ -1,6 +1,9 @@
 import type { CollectionConfig } from 'payload'
 
+import { lexicalEditor } from '@payloadcms/richtext-lexical'
+
 import { publishedOrAuthenticated } from '@/access'
+import { productDescriptionFeatures } from '@/fields/richText'
 import { slugField } from '@/fields/slug'
 import { LUMBER_TYPES } from '@/lib/lumber'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/lib/revalidate'
@@ -49,6 +52,17 @@ export const Products: CollectionConfig = {
     { name: 'title', type: 'text', label: 'Nume', required: true },
     slugField(),
     {
+      name: 'legacySlugs',
+      type: 'text',
+      label: 'Adrese vechi',
+      hasMany: true,
+      index: true,
+      admin: {
+        position: 'sidebar',
+        description: 'Slug-uri de pe site-ul vechi (/produs/…) care redirecționează aici.',
+      },
+    },
+    {
       type: 'tabs',
       tabs: [
         {
@@ -80,7 +94,20 @@ export const Products: CollectionConfig = {
             },
             { name: 'images', type: 'upload', label: 'Imagini', relationTo: 'media', hasMany: true },
             { name: 'shortDescription', type: 'textarea', label: 'Descriere scurtă' },
-            { name: 'description', type: 'richText', label: 'Descriere' },
+            {
+              name: 'description',
+              type: 'richText',
+              label: 'Descriere',
+              editor: lexicalEditor({ features: productDescriptionFeatures }),
+            },
+            {
+              name: 'descriptionImages',
+              type: 'upload',
+              label: 'Imagini sub descriere',
+              relationTo: 'media',
+              hasMany: true,
+              admin: { description: 'Ex.: culorile disponibile sau detalii tehnice. Apar într-o grilă sub descriere.' },
+            },
             {
               name: 'specs',
               type: 'array',
@@ -187,6 +214,7 @@ export const Products: CollectionConfig = {
                     { label: 'kg', value: 'kg' },
                     { label: 'litru', value: 'l' },
                     { label: 'set', value: 'set' },
+                    { label: 'palet', value: 'palet' },
                   ],
                 },
                 { name: 'priceNote', type: 'text', label: 'Notă la preț', admin: { placeholder: 'ex.: de la' } },

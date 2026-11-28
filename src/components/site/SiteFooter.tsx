@@ -43,13 +43,16 @@ export function SiteFooter({ settings, phones, categories }: Props) {
         </nav>
         <nav aria-label="Firmă" className="flex min-w-44 flex-1 flex-col gap-2">
           <h2 className={headingClass}>Firmă</h2>
-          <Link href="/cherestea/lista" className={linkClass}>
-            Lista de cherestea
+          <Link href="/oferta" className={linkClass}>
+            Cerere de ofertă
+          </Link>
+          <Link href="/catalog" className={linkClass}>
+            Catalog
           </Link>
           <Link href="/#branduri" className={linkClass}>
             Branduri
           </Link>
-          <Link href="/#contact" className={linkClass}>
+          <Link href="/contact" className={linkClass}>
             Contact
           </Link>
         </nav>

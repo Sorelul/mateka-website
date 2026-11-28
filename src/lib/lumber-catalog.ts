@@ -7,6 +7,7 @@ import { getPayloadClient } from './payload'
 
 export type LumberSection = {
   productId: number
+  slug: string
   label: string
   thicknessCm: number
   widthCm: number
@@ -40,6 +41,7 @@ export const getLumberCatalog = cache(async (): Promise<LumberCatalogType[]> => 
     const sections = byType.get(type) ?? []
     sections.push({
       productId: product.id,
+      slug: product.slug ?? '',
       label: formatSection(lumber.thicknessCm, lumber.widthCm),
       thicknessCm: lumber.thicknessCm,
       widthCm: lumber.widthCm,

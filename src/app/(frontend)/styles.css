@@ -117,4 +117,43 @@
   .display {
     @apply font-heading font-bold uppercase leading-[0.95];
   }
+
+  /* Descrierile de produs (Lexical → HTML), inclusiv tabelele importate de pe site-ul vechi. */
+  .product-description {
+    @apply flex flex-col gap-4 text-[17px] leading-relaxed text-[#2f2b26];
+  }
+  .product-description h3 {
+    @apply mt-4 font-heading text-2xl font-bold uppercase;
+  }
+  .product-description h4,
+  .product-description h5,
+  .product-description h6 {
+    @apply mt-2 text-lg font-bold;
+  }
+  .product-description a {
+    @apply font-semibold underline underline-offset-2;
+  }
+  .product-description ul {
+    @apply list-disc pl-6;
+  }
+  .product-description ol {
+    @apply list-decimal pl-6;
+  }
+  .product-description li + li {
+    @apply mt-1;
+  }
+  .product-description table {
+    @apply block w-full overflow-x-auto border-collapse text-[15px];
+  }
+  .product-description td,
+  .product-description th {
+    @apply border border-line bg-white px-3 py-2 text-left align-top;
+  }
+  .product-description th {
+    @apply bg-paper font-semibold;
+  }
+  .product-description td p,
+  .product-description th p {
+    @apply m-0;
+  }
 }

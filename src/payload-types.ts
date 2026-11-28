@@ -188,6 +188,10 @@ export interface Product {
    * Se completează singur din nume. Schimbă-l doar dacă știi de ce.
    */
   slug?: string | null;
+  /**
+   * Slug-uri de pe site-ul vechi (/produs/…) care redirecționează aici.
+   */
+  legacySlugs?: string[] | null;
   kind: 'standard' | 'lumber';
   category: number | Category;
   brand?: (number | null) | Brand;
@@ -208,6 +212,10 @@ export interface Product {
     };
     [k: string]: unknown;
   } | null;
+  /**
+   * Ex.: culorile disponibile sau detalii tehnice. Apar într-o grilă sub descriere.
+   */
+  descriptionImages?: (number | Media)[] | null;
   specs?:
     | {
         label: string;
@@ -230,7 +238,7 @@ export interface Product {
    */
   saleMode: 'quote' | 'price' | 'online';
   price?: number | null;
-  priceUnit?: ('buc' | 'sac' | 'm' | 'm2' | 'm3' | 'kg' | 'l' | 'set') | null;
+  priceUnit?: ('buc' | 'sac' | 'm' | 'm2' | 'm3' | 'kg' | 'l' | 'set' | 'palet') | null;
   priceNote?: string | null;
   availability: 'in_stock' | 'on_order' | 'on_request';
   leadTimeDays?: number | null;
@@ -284,6 +292,10 @@ export interface Media {
    * Ce se vede în imagine, pentru Google și cititoare de ecran.
    */
   alt: string;
+  /**
+   * Adresa originală, pentru imaginile importate (ca importul să nu le dubleze).
+   */
+  sourceUrl?: string | null;
   updatedAt: string;
   createdAt: string;
   url?: string | null;
@@ -542,12 +554,14 @@ export interface QuoteAttachmentsSelect<T extends boolean = true> {
 export interface ProductsSelect<T extends boolean = true> {
   title?: T;
   slug?: T;
+  legacySlugs?: T;
   kind?: T;
   category?: T;
   brand?: T;
   images?: T;
   shortDescription?: T;
   description?: T;
+  descriptionImages?: T;
   specs?:
     | T
     | {
@@ -639,6 +653,7 @@ export interface SuppliersSelect<T extends boolean = true> {
  */
 export interface MediaSelect<T extends boolean = true> {
   alt?: T;
+  sourceUrl?: T;
   updatedAt?: T;
   createdAt?: T;
   url?: T;
@@ -739,6 +754,16 @@ export interface SiteSetting {
   responseTime?: string | null;
   onOrderLeadTime?: string | null;
   deliveryInfo?: string | null;
+  /**
+   * Fiecare adresă primește un email la fiecare cerere nouă, cu poza atașată. Dacă lista e goală, folosim emailul de contact.
+   */
+  quoteNotificationEmails?:
+    | {
+        email: string;
+        id?: string | null;
+      }[]
+    | null;
+  sendClientConfirmation?: boolean | null;
   updatedAt?: string | null;
   createdAt?: string | null;
 }
@@ -765,6 +790,13 @@ export interface SiteSettingsSelect<T extends boolean = true> {
   responseTime?: T;
   onOrderLeadTime?: T;
   deliveryInfo?: T;
+  quoteNotificationEmails?:
+    | T
+    | {
+        email?: T;
+        id?: T;
+      };
+  sendClientConfirmation?: T;
   updatedAt?: T;
   createdAt?: T;
   globalType?: T;

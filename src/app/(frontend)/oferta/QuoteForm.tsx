@@ -1,6 +1,7 @@
 'use client'
 
-import { Camera, Check, Minus, Plus, Trash2 } from 'lucide-react'
+import { Camera, Check, ImageOff, Minus, Plus, Trash2 } from 'lucide-react'
+import Image from 'next/image'
 import Link from 'next/link'
 import { startTransition, useActionState, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 
@@ -10,14 +11,17 @@ import { Textarea } from '@/components/ui/textarea'
 import { QUOTE_ATTACHMENT_ACCEPT, QUOTE_ATTACHMENT_MAX_BYTES } from '@/lib/attachments'
 import { telHref } from '@/lib/contact'
 import type { LumberCatalogType, LumberSection } from '@/lib/lumber-catalog'
+import { clearQuoteList, removeFromQuoteList, setQuoteListQuantity, useQuoteList } from '@/lib/quote-list'
 import { countLabel, formatDecimal, formatVolume, pieceVolumeM3, type LumberType } from '@/lib/lumber'
 
-import { submitLumberList, type SubmitLumberListState } from './actions'
+import { submitQuoteRequest, type SubmitQuoteState } from './actions'
 
 type Props = {
   catalog: LumberCatalogType[]
   phones: string[]
   responseTime: string | null
+  /** Produsul de cherestea de pe care s-a venit (din pagina de produs), ca primul rând să fie deja ales. */
+  initialProductId?: number | null
 }
 
 type Row = {
@@ -65,28 +69,32 @@ async function shrinkImage(file: File): Promise<File> {
   }
 }
 
-export function LumberListForm({ catalog, phones, responseTime }: Props) {
+export function QuoteForm({ catalog, phones, responseTime, initialProductId }: Props) {
   const sectionsById = useMemo(() => {
     const map = new Map<number, LumberSection>()
     for (const group of catalog) for (const section of group.sections) map.set(section.productId, section)
     return map
   }, [catalog])
 
-  const firstRow = (key: number): Row | null => {
-    const group = catalog[0]
-    const section = group?.sections[0]
+  const firstRow = (key: number, preferredProductId?: number | null): Row | null => {
+    const preferredGroup = preferredProductId
+      ? catalog.find((group) => group.sections.some((section) => section.productId === preferredProductId))
+      : undefined
+    const group = preferredGroup ?? catalog[0]
+    const section = group?.sections.find((item) => item.productId === preferredProductId) ?? group?.sections[0]
     if (!group || !section) return null
     return { key, type: group.type, productId: section.productId, lengthM: pickLength(section), quantity: '' }
   }
 
   const [rows, setRows] = useState<Row[]>(() => {
-    const first = firstRow(1)
+    const first = firstRow(1, initialProductId)
     return first ? [first] : []
   })
+  const listedProducts = useQuoteList()
   const [delivery, setDelivery] = useState<'pickup' | 'city' | 'county'>('pickup')
   const [fileName, setFileName] = useState('')
   const [clientError, setClientError] = useState('')
-  const [state, dispatch, isPending] = useActionState<SubmitLumberListState, FormData>(submitLumberList, {
+  const [state, dispatch, isPending] = useActionState<SubmitQuoteState, FormData>(submitQuoteRequest, {
     status: 'idle',
   })
   const [isPreparing, setIsPreparing] = useState(false)
@@ -97,7 +105,8 @@ export function LumberListForm({ catalog, phones, responseTime }: Props) {
     if (state.status === 'success') {
       topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
       const dataLayer = (window as unknown as { dataLayer?: unknown[] }).dataLayer
-      dataLayer?.push({ event: 'quote_submit', form: 'lista_cherestea' })
+      dataLayer?.push({ event: 'quote_submit', form: 'cerere_oferta' })
+      clearQuoteList()
     }
     if (state.status === 'error') errorRef.current?.focus()
   }, [state])
@@ -151,15 +160,20 @@ export function LumberListForm({ catalog, phones, responseTime }: Props) {
     const attachment = formData.get('attachment')
     const hasFile = attachment instanceof File && attachment.size > 0
 
-    // Cu poză atașată, rândurile goale se ignoră (clientul poate trimite doar poza listei).
-    const emptyIndex = hasFile ? -1 : computed.findIndex((item) => item.quantity === 0)
+    // Cheresteaua e opțională: dacă niciun rând nu are bucăți, secțiunea se ignoră. Dacă unele au și
+    // altele nu, cerem completarea, altfel s-ar pierde un rând fără ca clientul să știe.
+    const usesLumber = computed.some((item) => item.quantity > 0)
+    const emptyIndex = usesLumber ? computed.findIndex((item) => item.quantity === 0) : -1
     if (emptyIndex !== -1) {
-      setClientError(
-        rows.length > 1
-          ? `Scrie câte bucăți vrei pe rândul ${emptyIndex + 1} (sau șterge rândul).`
-          : 'Scrie câte bucăți vrei (sau atașează o poză cu lista).',
-      )
+      setClientError(`Scrie câte bucăți vrei pe rândul ${emptyIndex + 1} de cherestea (sau șterge rândul).`)
       document.getElementById(`buc-${rows[emptyIndex].key}`)?.focus()
+      return
+    }
+    if (!usesLumber && listedProducts.length === 0 && !hasFile) {
+      setClientError(
+        'Adaugă cel puțin o dimensiune de cherestea (cu numărul de bucăți), un produs din catalog sau o poză cu lista.',
+      )
+      if (rows[0]) document.getElementById(`buc-${rows[0].key}`)?.focus()
       return
     }
     setClientError('')
@@ -171,6 +185,7 @@ export function LumberListForm({ catalog, phones, responseTime }: Props) {
           .map(({ row, quantity }) => ({ productId: row.productId, lengthM: row.lengthM, quantity })),
       ),
     )
+    formData.set('products', JSON.stringify(listedProducts.map(({ productId, quantity }) => ({ productId, quantity }))))
     // De unde a venit clientul (pagină, referrer, campanie), citit abia la trimitere.
     const params = new URLSearchParams(window.location.search)
     formData.set('page', window.location.pathname)
@@ -203,7 +218,7 @@ export function LumberListForm({ catalog, phones, responseTime }: Props) {
           <span className="flex size-14 items-center justify-center rounded-full bg-success text-white">
             <Check className="size-7" strokeWidth={2.4} aria-hidden="true" />
           </span>
-          <h2 className="display text-[44px]">Am primit lista ta</h2>
+          <h2 className="display text-[44px]">Am primit cererea ta</h2>
           <p className="max-w-[34em] text-lg">
             Am primit {state.summary}.{' '}
             {state.phone ? `Te sunăm la ${state.phone}` : 'Te sunăm'}
@@ -228,13 +243,17 @@ export function LumberListForm({ catalog, phones, responseTime }: Props) {
   return (
     <div ref={topRef} className="scroll-mt-6">
       <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
-        {/* 1. Lista */}
-        <section aria-labelledby="pas-lista" className="flex flex-col gap-1 rounded-lg border border-line bg-white p-4 sm:p-7">
+        {/* 1. Cherestea */}
+        <section
+          id="cherestea"
+          aria-labelledby="pas-lista"
+          className="flex scroll-mt-6 flex-col gap-1 rounded-lg border border-line bg-white p-4 sm:p-7"
+        >
           <StepTitle id="pas-lista" number={1}>
-            Ce îți trebuie
+            Cherestea pe dimensiuni
           </StepTitle>
           <p className="mt-1.5 mb-2.5 text-base text-muted-foreground">
-            Exemplu: 20 de scânduri de 2,5 × 15 cm, lungi de 4 m.
+            Exemplu: 20 de scânduri de 2,5 × 15 cm, lungi de 4 m. Dacă nu ai nevoie de cherestea, lasă rândul gol.
           </p>
 
           {computed.map(({ row, section, volume }, index) => {
@@ -399,9 +418,88 @@ export function LumberListForm({ catalog, phones, responseTime }: Props) {
           </div>
         </section>
 
-        {/* 2. Date de contact */}
+        {/* 2. Alte produse (adăugate din catalog) */}
+        <section aria-labelledby="pas-produse" className="flex flex-col gap-3 rounded-lg border border-line bg-white p-4 sm:p-7">
+          <StepTitle id="pas-produse" number={2}>
+            Alte produse
+          </StepTitle>
+          {listedProducts.length === 0 ? (
+            <p className="text-base text-muted-foreground">
+              Poți adăuga în cerere și produse din{' '}
+              <Link href="/catalog" className="font-semibold text-foreground underline underline-offset-2">
+                catalog
+              </Link>
+              : pavaje, prefabricate, BCA, vopsele, spume și altele. Apasă „Adaugă în cererea de ofertă” pe pagina
+              produsului.
+            </p>
+          ) : (
+            <ul className="flex flex-col">
+              {listedProducts.map((item) => (
+                <li
+                  key={item.productId}
+                  className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-[#ece8e0] py-3.5 first:border-t-0"
+                >
+                  <span className="relative size-16 shrink-0 overflow-hidden rounded-md border border-line bg-paper">
+                    {item.imageUrl ? (
+                      <Image src={item.imageUrl} alt="" fill sizes="64px" className="object-cover" />
+                    ) : (
+                      <ImageOff className="m-auto mt-5 size-5 text-muted-foreground" aria-hidden="true" />
+                    )}
+                  </span>
+                  <Link
+                    href={`/produs/${item.slug}`}
+                    className="min-w-40 flex-1 font-semibold underline-offset-2 hover:underline"
+                  >
+                    {item.title}
+                  </Link>
+                  <div className="flex h-12">
+                    <button
+                      type="button"
+                      onClick={() => setQuoteListQuantity(item.productId, item.quantity - 1)}
+                      aria-label={`Mai puțin: ${item.title}`}
+                      className="flex w-11 items-center justify-center rounded-l-lg border-[1.5px] border-r-0 border-input bg-paper hover:bg-muted"
+                    >
+                      <Minus className="size-5" aria-hidden="true" />
+                    </button>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      aria-label={`Cantitate: ${item.title}`}
+                      value={item.quantity}
+                      onChange={(event) =>
+                        setQuoteListQuantity(item.productId, Number.parseInt(event.target.value, 10) || 1)
+                      }
+                      className="h-12 w-16 border-[1.5px] border-input bg-white text-center text-lg font-bold tabular-nums [appearance:textfield] focus-visible:border-ring [&::-webkit-inner-spin-button]:appearance-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setQuoteListQuantity(item.productId, item.quantity + 1)}
+                      aria-label={`Mai mult: ${item.title}`}
+                      className="flex w-11 items-center justify-center rounded-r-lg border-[1.5px] border-l-0 border-input bg-paper hover:bg-muted"
+                    >
+                      <Plus className="size-5" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => removeFromQuoteList(item.productId)}
+                    aria-label={`Scoate din cerere: ${item.title}`}
+                    className="text-[15px] text-muted-foreground"
+                  >
+                    <Trash2 aria-hidden="true" />
+                    Scoate
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        {/* 3. Date de contact */}
         <section aria-labelledby="pas-date" className="flex flex-col gap-4.5 rounded-lg border border-line bg-white p-4 sm:p-7">
-          <StepTitle id="pas-date" number={2}>
+          <StepTitle id="pas-date" number={3}>
             Unde îți trimitem prețul
           </StepTitle>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(240px,100%),1fr))] gap-4">
@@ -467,7 +565,7 @@ export function LumberListForm({ catalog, phones, responseTime }: Props) {
           )}
 
           <Button type="submit" size="xl" disabled={busy} className="w-full">
-            {isPreparing ? 'Pregătim poza…' : isPending ? 'Se trimite…' : 'Trimite lista pentru ofertă'}
+            {isPreparing ? 'Pregătim poza…' : isPending ? 'Se trimite…' : 'Trimite cererea de ofertă'}
           </Button>
           {phones.length > 0 && (
             <p className="text-center text-[15px] text-muted-foreground">

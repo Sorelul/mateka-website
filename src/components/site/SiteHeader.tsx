@@ -1,7 +1,8 @@
-import { Clock, MapPin, MessageCircle, Phone, Ruler } from 'lucide-react'
+import { Clock, MapPin, MessageCircle, Phone } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
 
+import { QuoteListLink } from '@/components/quote/QuoteListLink'
 import { Button } from '@/components/ui/button'
 import { telHref, whatsappHref } from '@/lib/contact'
 import type { Category, SiteSetting } from '@/payload-types'
@@ -83,12 +84,7 @@ export function SiteHeader({ settings, phones, categories }: Props) {
                 </a>
               </Button>
             )}
-            <Button asChild variant="ink" size="lg">
-              <Link href="/cherestea/lista">
-                <Ruler aria-hidden="true" />
-                Lista de cherestea
-              </Link>
-            </Button>
+            <QuoteListLink />
           </div>
         </div>
         <nav aria-label="Categorii" className="border-t border-[#ece8e0]">
@@ -105,7 +101,7 @@ export function SiteHeader({ settings, phones, categories }: Props) {
             ))}
             <li>
               <Link
-                href="/#contact"
+                href="/contact"
                 className="block border-b-[3px] border-transparent px-3.5 py-3 font-medium hover:border-ink"
               >
                 Contact

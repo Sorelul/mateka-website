@@ -17,10 +17,12 @@
     "test:int": "cross-env NODE_OPTIONS=--no-deprecation vitest run --config ./vitest.config.mts",
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
-    "seed": "cross-env NODE_OPTIONS=--no-deprecation payload run ./src/seed/index.ts"
+    "seed": "cross-env NODE_OPTIONS=--no-deprecation payload run ./src/seed/index.ts",
+    "import:old-site": "cross-env NODE_OPTIONS=--no-deprecation payload run ./src/seed/import-old-site.ts"
   },
   "dependencies": {
     "@payloadcms/db-postgres": "3.94.2",
+    "@payloadcms/email-resend": "3.94.2",
     "@payloadcms/next": "3.94.2",
     "@payloadcms/richtext-lexical": "3.94.2",
     "@payloadcms/ui": "3.94.2",
@@ -44,6 +46,7 @@
     "@playwright/test": "1.63.0",
     "@tailwindcss/postcss": "^4.3.5",
     "@testing-library/react": "16.3.0",
+    "@types/jsdom": "^30.0.0",
     "@types/node": "22.19.9",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
