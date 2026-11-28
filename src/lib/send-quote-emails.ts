@@ -5,6 +5,7 @@ import type { Payload } from 'payload'
 import type { QuoteRequest } from '@/payload-types'
 
 import { buildClientEmail, buildDepotEmail } from './quote-emails'
+import { clientConfirmationAllowed } from './quote-limits'
 
 export type QuoteEmailAttachment = { filename: string; content: Buffer }
 
@@ -46,16 +47,28 @@ export const sendQuoteEmails = async (
   }
 
   if (request.email && settings.sendClientConfirmation !== false) {
-    const email = buildClientEmail(input)
-    sends.push(
-      payload.sendEmail({
-        to: request.email,
-        replyTo: settings.email || undefined,
-        subject: email.subject,
-        html: email.html,
-        text: email.text,
-      }),
-    )
+    // Dacă numărătoarea eșuează, nu trimitem confirmarea; emailul către depozit pleacă oricum.
+    const allowed = await clientConfirmationAllowed(payload, request.email).catch((err: unknown) => {
+      payload.logger.error({ err, quoteRequest: request.id }, 'Nu am putut verifica limita de confirmări')
+      return false
+    })
+    if (allowed) {
+      const email = buildClientEmail(input)
+      sends.push(
+        payload.sendEmail({
+          to: request.email,
+          replyTo: settings.email || undefined,
+          subject: email.subject,
+          html: email.html,
+          text: email.text,
+        }),
+      )
+    } else {
+      payload.logger.warn(
+        { quoteRequest: request.id },
+        'Confirmarea către client nu a plecat: prea multe cereri recente la aceeași adresă sau în total',
+      )
+    }
   }
 
   const results = await Promise.allSettled(sends)

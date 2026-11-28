@@ -129,6 +129,13 @@ export const QuoteRequests: CollectionConfig = {
         { name: 'utmSource', type: 'text', label: 'utm_source' },
         { name: 'utmMedium', type: 'text', label: 'utm_medium' },
         { name: 'utmCampaign', type: 'text', label: 'utm_campaign' },
+        {
+          // Amprenta IP-ului (nu IP-ul în clar), doar ca să numărăm cererile recente: src/lib/quote-limits.ts.
+          name: 'ipHash',
+          type: 'text',
+          index: true,
+          admin: { hidden: true },
+        },
       ],
     },
   ],

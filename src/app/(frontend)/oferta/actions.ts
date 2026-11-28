@@ -6,6 +6,7 @@ import { QUOTE_ATTACHMENT_MAX_BYTES, isAllowedAttachmentType } from '@/lib/attac
 import { formatSection, lumberTypeLabel, pieceVolumeM3, roundVolume } from '@/lib/lumber'
 import { getPayloadClient } from '@/lib/payload'
 import { quoteSummaryParts } from '@/lib/quote-emails'
+import { requestIpHash, tooManyRequestsFromIp } from '@/lib/quote-limits'
 import { sendQuoteEmails, type QuoteEmailAttachment } from '@/lib/send-quote-emails'
 import type { QuoteRequest } from '@/payload-types'
 
@@ -79,7 +80,8 @@ export async function submitQuoteRequest(_previous: SubmitQuoteState, formData: 
 
   const name = line(formData, 'name', 120)
   const phone = line(formData, 'phone', 40)
-  const email = line(formData, 'email', 200)
+  // Cu litere mici, ca limita de confirmări pe adresă să nu se poată ocoli scriind-o altfel.
+  const email = line(formData, 'email', 200).toLowerCase()
   const deliveryRaw = text(formData, 'delivery', 20)
   const address = line(formData, 'address', 300)
   const message = text(formData, 'message', 2000)
@@ -109,6 +111,12 @@ export async function submitQuoteRequest(_previous: SubmitQuoteState, formData: 
   if (missing.length > 0) return error(`Mai lipsește: ${missing.join(', ')}.`)
 
   const payload = await getPayloadClient()
+
+  const ipHash = await requestIpHash(payload)
+  if (ipHash && (await tooManyRequestsFromIp(payload, ipHash))) {
+    payload.logger.warn({ ipHash }, 'Cerere de ofertă refuzată: prea multe cereri recente de pe același IP')
+    return error('Ai trimis deja mai multe cereri de curând. Le-am primit și te sunăm noi; dacă e urgent, sună-ne.')
+  }
 
   // Totul se recalculează pe server, din produsele publicate: nu ne bazăm pe ce trimite browserul.
   const productIds = [...new Set([...lumberLines, ...productLines].map((line) => line.productId))]
@@ -195,6 +203,7 @@ export async function submitQuoteRequest(_previous: SubmitQuoteState, formData: 
           utmSource: text(formData, 'utm_source', 100) || undefined,
           utmMedium: text(formData, 'utm_medium', 100) || undefined,
           utmCampaign: text(formData, 'utm_campaign', 100) || undefined,
+          ipHash: ipHash ?? undefined,
         },
       },
     })

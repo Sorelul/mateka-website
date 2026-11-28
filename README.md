@@ -59,6 +59,25 @@ Emailurile pleacă prin [Resend](https://resend.com). Pentru producție:
 
 Fără cheie (local), emailurile nu pleacă: Payload scrie în consolă doar cui ar fi fost trimise. Șabloanele sunt în `src/lib/quote-emails.ts`. Dacă trimiterea eșuează, cererea rămâne salvată în admin, iar eroarea apare în log.
 
+Planul gratuit Resend are 100 de emailuri pe zi (fiecare destinatar se numără separat, ziua e în UTC). Dacă depozitul primește mai multe cereri, e nevoie de un plan plătit.
+
+## Limite anti-spam
+
+Ca formularul de ofertă să nu poată fi folosit pentru spam (`src/lib/quote-limits.ts`):
+
+- **Pe IP:** cel mult 10 cereri pe oră și 20 pe zi. Peste, formularul arată o eroare și nu salvează nimic.
+- **Confirmarea către client:** cel mult 2 pe zi la aceeași adresă, 10 pe oră și 30 pe zi în total. Peste, cererea se salvează și depozitul e anunțat; doar confirmarea nu mai pleacă, iar în log apare un avertisment.
+
+Pe cerere se salvează amprenta IP-ului (HMAC cu `PAYLOAD_SECRET`), nu IP-ul în clar. Trebuie menționată în politica de confidențialitate.
+
+IP-ul se citește din `X-Forwarded-For`, ultima valoare (cea pusă de nginx pe Plesk). Altfel se setează `CLIENT_IP_HEADER` în `.env`, de exemplu `cf-connecting-ip` dacă site-ul ajunge în spatele Cloudflare. **La primul deploy (staging):**
+
+1. Trimite o cerere de pe wifi și una de pe date mobile. În baza de date, cele două cereri trebuie să aibă `source.ipHash` diferit.
+2. Trimite o cerere cu un `X-Forwarded-For` inventat (de exemplu `curl -H "X-Forwarded-For: 1.2.3.4"`). Amprenta trebuie să rămână cea a IP-ului tău.
+3. În log nu trebuie să apară avertismentul „Cererile de ofertă nu au limită pe IP”. Dacă apare, proxy-ul nu dă IP-ul real, iar limita pe IP e oprită, ca să nu blocheze toți clienții.
+
+Local, limita se aplică și pe `localhost`. După multe cereri de test, șterge-le din admin ca să o resetezi.
+
 ## Reguli de business
 
 - **Cheresteaua nu are preț pe site.** Se vinde la bucată, prețul se face pe m³ după cantitate. Un hook forțează `saleMode = quote` pentru produsele de tip cherestea.

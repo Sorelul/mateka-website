@@ -3,7 +3,17 @@
 import { Camera, Check, ImageOff, Minus, Plus, Trash2 } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { startTransition, useActionState, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import {
+  startTransition,
+  useActionState,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+  type ReactNode,
+} from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -98,6 +108,13 @@ export function QuoteForm({ catalog, phones, responseTime, initialProductId }: P
     status: 'idle',
   })
   const [isPreparing, setIsPreparing] = useState(false)
+  // Formularul se trimite doar prin JavaScript. Până se încarcă React, browserul l-ar trimite singur,
+  // ca GET: datele clientului ar ajunge în adresa paginii, iar cererea nu s-ar salva.
+  const isHydrated = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  )
   const topRef = useRef<HTMLDivElement>(null)
   const errorRef = useRef<HTMLParagraphElement>(null)
 
@@ -564,8 +581,20 @@ export function QuoteForm({ catalog, phones, responseTime, initialProductId }: P
             </p>
           )}
 
-          <Button type="submit" size="xl" disabled={busy} className="w-full">
-            {isPreparing ? 'Pregătim poza…' : isPending ? 'Se trimite…' : 'Trimite cererea de ofertă'}
+          <noscript>
+            <p className="rounded-md bg-[#fbeae1] px-3.5 py-3 font-semibold text-[#8a2e0c]">
+              Formularul are nevoie de JavaScript. Pornește-l în browser sau sună-ne la numerele de mai jos.
+            </p>
+          </noscript>
+
+          <Button type="submit" size="xl" disabled={busy || !isHydrated} className="w-full">
+            {!isHydrated
+              ? 'Se încarcă formularul…'
+              : isPreparing
+                ? 'Pregătim poza…'
+                : isPending
+                  ? 'Se trimite…'
+                  : 'Trimite cererea de ofertă'}
           </Button>
           {phones.length > 0 && (
             <p className="text-center text-[15px] text-muted-foreground">

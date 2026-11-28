@@ -173,6 +173,7 @@ export interface QuoteRequest {
     utmSource?: string | null;
     utmMedium?: string | null;
     utmCampaign?: string | null;
+    ipHash?: string | null;
   };
   updatedAt: string;
   createdAt: string;
@@ -526,6 +527,7 @@ export interface QuoteRequestsSelect<T extends boolean = true> {
         utmSource?: T;
         utmMedium?: T;
         utmCampaign?: T;
+        ipHash?: T;
       };
   updatedAt?: T;
   createdAt?: T;
