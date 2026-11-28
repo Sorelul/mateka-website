@@ -1,0 +1,120 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/*
+ * Mateka · direcția „Atelier”
+ * Negru din logo + fundal cald + un singur portocaliu pentru acțiuni.
+ * Tokenurile shadcn (primary, muted, border…) sunt mapate pe paleta de mai jos.
+ */
+
+@theme inline {
+  --font-sans: var(--font-barlow), "Segoe UI", Arial, sans-serif;
+  --font-heading: var(--font-barlow-condensed), "Arial Narrow", sans-serif;
+
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-ink-muted: var(--ink-muted);
+  --color-paper: var(--paper);
+  --color-line: var(--line);
+  --color-success: var(--success);
+  --color-primary-hover: var(--primary-hover);
+
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+}
+
+:root {
+  /* Paleta Atelier */
+  --ink: #1c1a17;
+  --ink-soft: #2a2723;
+  --ink-muted: #b9b2a6;
+  --paper: #f3f1ec;
+  --line: #dcd7cd;
+  --success: #2e6b3f;
+  --primary-hover: #9a3412;
+
+  /* Tokenuri shadcn */
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: #ffffff;
+  --card-foreground: var(--ink);
+  --popover: #ffffff;
+  --popover-foreground: var(--ink);
+  --primary: #c2410c;
+  --primary-foreground: #ffffff;
+  --secondary: #ece8e0;
+  --secondary-foreground: var(--ink);
+  --muted: #ece8e0;
+  --muted-foreground: #5e5850;
+  --accent: #ece8e0;
+  --accent-foreground: var(--ink);
+  --destructive: #b42318;
+  --border: var(--line);
+  --input: #cfc8bc;
+  --ring: #c2410c;
+  --radius: 0.375rem;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* Semnătura vizuală: gradații de ruletă (lungi la 80px, scurte la 8px). */
+  .ruler {
+    height: 18px;
+    background-color: var(--ink);
+    background-image:
+      repeating-linear-gradient(90deg, var(--primary) 0 2px, transparent 2px 80px),
+      repeating-linear-gradient(90deg, rgb(243 241 236 / 0.5) 0 1px, transparent 1px 8px);
+    background-size: 100% 18px, 100% 9px;
+    background-repeat: no-repeat;
+  }
+
+  .eyebrow {
+    @apply font-heading text-base font-semibold tracking-[0.14em] uppercase;
+  }
+
+  .display {
+    @apply font-heading font-bold uppercase leading-[0.95];
+  }
+}

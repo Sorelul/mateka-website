@@ -1,0 +1,22 @@
+# Baza de date pentru dezvoltare locală. Pe Plesk se folosește Postgres-ul serverului.
+# Pornire: npm run db:up   ·   Oprire: npm run db:down
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mateka
+      POSTGRES_PASSWORD: mateka
+      POSTGRES_DB: mateka
+    ports:
+      - '5433:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U mateka -d mateka']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:

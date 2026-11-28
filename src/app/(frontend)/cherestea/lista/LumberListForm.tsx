@@ -1,0 +1,558 @@
+'use client'
+
+import { Camera, Check, Minus, Plus, Trash2 } from 'lucide-react'
+import Link from 'next/link'
+import { startTransition, useActionState, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { QUOTE_ATTACHMENT_ACCEPT, QUOTE_ATTACHMENT_MAX_BYTES } from '@/lib/attachments'
+import { telHref } from '@/lib/contact'
+import type { LumberCatalogType, LumberSection } from '@/lib/lumber-catalog'
+import { countLabel, formatDecimal, formatVolume, pieceVolumeM3, type LumberType } from '@/lib/lumber'
+
+import { submitLumberList, type SubmitLumberListState } from './actions'
+
+type Props = {
+  catalog: LumberCatalogType[]
+  phones: string[]
+  responseTime: string | null
+}
+
+type Row = {
+  key: number
+  type: LumberType
+  productId: number
+  lengthM: number
+  /** text, ca utilizatorul să poată șterge câmpul fără să sară la 0 */
+  quantity: string
+}
+
+const PREFERRED_LENGTH_M = 4
+const SHRINK_ABOVE_BYTES = 1_500_000
+
+const fieldLabel = 'text-[13px] font-semibold tracking-[0.06em] text-muted-foreground uppercase'
+const selectClass =
+  'h-12 w-full min-w-0 rounded-lg border-[1.5px] border-input bg-white px-3 text-base text-foreground focus-visible:border-ring'
+
+const pickLength = (section: LumberSection, wanted?: number): number => {
+  if (wanted !== undefined && section.lengthsM.includes(wanted)) return wanted
+  if (section.lengthsM.includes(PREFERRED_LENGTH_M)) return PREFERRED_LENGTH_M
+  return section.lengthsM[0]
+}
+
+const parseQuantity = (value: string): number => {
+  const parsed = Number.parseInt(value, 10)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+}
+
+/** Pozele de pe telefon au 3–8 MB; le micșorăm la ~2000 px înainte de trimitere. */
+async function shrinkImage(file: File): Promise<File> {
+  if (!file.type.startsWith('image/') || file.type === 'image/gif' || file.size < SHRINK_ABOVE_BYTES) return file
+  try {
+    const bitmap = await createImageBitmap(file)
+    const scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(bitmap.width * scale)
+    canvas.height = Math.round(bitmap.height * scale)
+    canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.82))
+    if (!blob) return file
+    return new File([blob], `${file.name.replace(/\.[^.]+$/, '')}.jpg`, { type: 'image/jpeg' })
+  } catch {
+    return file // ex.: HEIC în browsere care nu îl pot decoda; trimitem originalul
+  }
+}
+
+export function LumberListForm({ catalog, phones, responseTime }: Props) {
+  const sectionsById = useMemo(() => {
+    const map = new Map<number, LumberSection>()
+    for (const group of catalog) for (const section of group.sections) map.set(section.productId, section)
+    return map
+  }, [catalog])
+
+  const firstRow = (key: number): Row | null => {
+    const group = catalog[0]
+    const section = group?.sections[0]
+    if (!group || !section) return null
+    return { key, type: group.type, productId: section.productId, lengthM: pickLength(section), quantity: '' }
+  }
+
+  const [rows, setRows] = useState<Row[]>(() => {
+    const first = firstRow(1)
+    return first ? [first] : []
+  })
+  const [delivery, setDelivery] = useState<'pickup' | 'city' | 'county'>('pickup')
+  const [fileName, setFileName] = useState('')
+  const [clientError, setClientError] = useState('')
+  const [state, dispatch, isPending] = useActionState<SubmitLumberListState, FormData>(submitLumberList, {
+    status: 'idle',
+  })
+  const [isPreparing, setIsPreparing] = useState(false)
+  const topRef = useRef<HTMLDivElement>(null)
+  const errorRef = useRef<HTMLParagraphElement>(null)
+
+  useEffect(() => {
+    if (state.status === 'success') {
+      topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      const dataLayer = (window as unknown as { dataLayer?: unknown[] }).dataLayer
+      dataLayer?.push({ event: 'quote_submit', form: 'lista_cherestea' })
+    }
+    if (state.status === 'error') errorRef.current?.focus()
+  }, [state])
+
+  const updateRow = (key: number, change: (row: Row) => Row) =>
+    setRows((current) => current.map((row) => (row.key === key ? change(row) : row)))
+
+  const changeType = (key: number, type: LumberType) =>
+    updateRow(key, (row) => {
+      const section = catalog.find((group) => group.type === type)?.sections[0]
+      if (!section) return row
+      return { ...row, type, productId: section.productId, lengthM: pickLength(section, row.lengthM) }
+    })
+
+  const changeSection = (key: number, productId: number) =>
+    updateRow(key, (row) => {
+      const section = sectionsById.get(productId)
+      if (!section) return row
+      return { ...row, productId, lengthM: pickLength(section, row.lengthM) }
+    })
+
+  const stepQuantity = (key: number, delta: number) =>
+    updateRow(key, (row) => ({ ...row, quantity: String(Math.max(1, parseQuantity(row.quantity) + delta)) }))
+
+  const addRow = () =>
+    setRows((current) => {
+      const key = current.reduce((max, row) => Math.max(max, row.key), 0) + 1
+      const last = current[current.length - 1]
+      if (!last) {
+        const first = firstRow(key)
+        return first ? [first] : []
+      }
+      // Rândul nou pornește de la ultimul (de obicei se cer mai multe lungimi din același tip).
+      return [...current, { ...last, key, quantity: '' }]
+    })
+
+  const removeRow = (key: number) => setRows((current) => current.filter((row) => row.key !== key))
+
+  const computed = rows.map((row) => {
+    const section = sectionsById.get(row.productId)
+    const quantity = parseQuantity(row.quantity)
+    const volume = section ? pieceVolumeM3(section.thicknessCm, section.widthCm, row.lengthM) * quantity : 0
+    return { row, section, quantity, volume }
+  })
+  const totalPieces = computed.reduce((sum, item) => sum + item.quantity, 0)
+  const totalVolume = computed.reduce((sum, item) => sum + item.volume, 0)
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const formData = new FormData(event.currentTarget)
+    const attachment = formData.get('attachment')
+    const hasFile = attachment instanceof File && attachment.size > 0
+
+    // Cu poză atașată, rândurile goale se ignoră (clientul poate trimite doar poza listei).
+    const emptyIndex = hasFile ? -1 : computed.findIndex((item) => item.quantity === 0)
+    if (emptyIndex !== -1) {
+      setClientError(
+        rows.length > 1
+          ? `Scrie câte bucăți vrei pe rândul ${emptyIndex + 1} (sau șterge rândul).`
+          : 'Scrie câte bucăți vrei (sau atașează o poză cu lista).',
+      )
+      document.getElementById(`buc-${rows[emptyIndex].key}`)?.focus()
+      return
+    }
+    setClientError('')
+    formData.set(
+      'rows',
+      JSON.stringify(
+        computed
+          .filter((item) => item.quantity > 0)
+          .map(({ row, quantity }) => ({ productId: row.productId, lengthM: row.lengthM, quantity })),
+      ),
+    )
+    // De unde a venit clientul (pagină, referrer, campanie), citit abia la trimitere.
+    const params = new URLSearchParams(window.location.search)
+    formData.set('page', window.location.pathname)
+    formData.set('referrer', document.referrer)
+    for (const key of ['utm_source', 'utm_medium', 'utm_campaign']) formData.set(key, params.get(key) ?? '')
+
+    if (hasFile) {
+      setIsPreparing(true)
+      const prepared = await shrinkImage(attachment)
+      setIsPreparing(false)
+      // Limita serverului e 11 MB; verificăm aici ca să dăm un mesaj clar, nu o eroare de rețea.
+      if (prepared.size > QUOTE_ATTACHMENT_MAX_BYTES) {
+        setClientError('Fișierul atașat e prea mare (maxim 10 MB). Fă o poză mai mică sau trimite-l pe WhatsApp.')
+        return
+      }
+      formData.set('attachment', prepared)
+    } else {
+      formData.delete('attachment')
+    }
+    startTransition(() => dispatch(formData))
+  }
+
+  if (state.status === 'success') {
+    return (
+      <div ref={topRef} className="scroll-mt-6">
+        <section
+          role="status"
+          className="flex flex-col items-start gap-4 rounded-lg border border-line bg-white p-6 sm:p-12"
+        >
+          <span className="flex size-14 items-center justify-center rounded-full bg-success text-white">
+            <Check className="size-7" strokeWidth={2.4} aria-hidden="true" />
+          </span>
+          <h2 className="display text-[44px]">Am primit lista ta</h2>
+          <p className="max-w-[34em] text-lg">
+            Am primit {state.summary}.{' '}
+            {state.phone ? `Te sunăm la ${state.phone}` : 'Te sunăm'}
+            {responseTime ? ` ${responseTime}` : ''} cu prețul.
+          </p>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-3 pt-2">
+            <Button type="button" variant="outlineInk" size="lg" onClick={() => window.location.reload()}>
+              Fă o listă nouă
+            </Button>
+            <Link href="/" className="font-semibold underline underline-offset-4">
+              Înapoi la prima pagină
+            </Link>
+          </div>
+        </section>
+      </div>
+    )
+  }
+
+  const busy = isPending || isPreparing
+  const errorMessage = clientError || (state.status === 'error' ? state.message : '')
+
+  return (
+    <div ref={topRef} className="scroll-mt-6">
+      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
+        {/* 1. Lista */}
+        <section aria-labelledby="pas-lista" className="flex flex-col gap-1 rounded-lg border border-line bg-white p-4 sm:p-7">
+          <StepTitle id="pas-lista" number={1}>
+            Ce îți trebuie
+          </StepTitle>
+          <p className="mt-1.5 mb-2.5 text-base text-muted-foreground">
+            Exemplu: 20 de scânduri de 2,5 × 15 cm, lungi de 4 m.
+          </p>
+
+          {computed.map(({ row, section, volume }, index) => {
+            const sections = catalog.find((group) => group.type === row.type)?.sections ?? []
+            return (
+              <div key={row.key} className="flex flex-col gap-2 border-t border-[#ece8e0] pt-3.5 pb-4.5">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-[13px] font-bold tracking-[0.08em] text-muted-foreground uppercase">
+                    Rândul {index + 1}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => removeRow(row.key)}
+                    disabled={rows.length <= 1}
+                    aria-label={`Șterge rândul ${index + 1}`}
+                    className="text-[15px] text-muted-foreground"
+                  >
+                    <Trash2 aria-hidden="true" />
+                    Șterge
+                  </Button>
+                </div>
+                <div className="flex flex-wrap items-end gap-3">
+                  <div className="flex min-w-0 flex-[1.3_1_140px] flex-col gap-1">
+                    <label htmlFor={`tip-${row.key}`} className={fieldLabel}>
+                      Tip
+                    </label>
+                    <select
+                      id={`tip-${row.key}`}
+                      value={row.type}
+                      onChange={(event) => changeType(row.key, event.target.value as LumberType)}
+                      className={`${selectClass} font-semibold`}
+                    >
+                      {catalog.map((group) => (
+                        <option key={group.type} value={group.type}>
+                          {group.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex min-w-0 flex-[1.4_1_150px] flex-col gap-1">
+                    <label htmlFor={`sectiune-${row.key}`} className={fieldLabel}>
+                      Dimensiune
+                    </label>
+                    <select
+                      id={`sectiune-${row.key}`}
+                      value={row.productId}
+                      onChange={(event) => changeSection(row.key, Number(event.target.value))}
+                      className={`${selectClass} tabular-nums`}
+                    >
+                      {sections.map((option) => (
+                        <option key={option.productId} value={option.productId}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex min-w-0 flex-[1_1_100px] flex-col gap-1">
+                    <label htmlFor={`lungime-${row.key}`} className={fieldLabel}>
+                      Lungime
+                    </label>
+                    <select
+                      id={`lungime-${row.key}`}
+                      value={row.lengthM}
+                      onChange={(event) => updateRow(row.key, (current) => ({ ...current, lengthM: Number(event.target.value) }))}
+                      className={`${selectClass} tabular-nums`}
+                    >
+                      {(section?.lengthsM ?? []).map((length) => (
+                        <option key={length} value={length}>
+                          {formatDecimal(length)} m
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex min-w-0 flex-[1.3_1_140px] flex-col gap-1">
+                    <label htmlFor={`buc-${row.key}`} className={fieldLabel}>
+                      Bucăți
+                    </label>
+                    <div className="flex h-12">
+                      <button
+                        type="button"
+                        onClick={() => stepQuantity(row.key, -1)}
+                        aria-label={`O bucată mai puțin, rândul ${index + 1}`}
+                        className="flex w-11 shrink-0 items-center justify-center rounded-l-lg border-[1.5px] border-r-0 border-input bg-paper hover:bg-muted"
+                      >
+                        <Minus className="size-5" aria-hidden="true" />
+                      </button>
+                      <input
+                        id={`buc-${row.key}`}
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={10000}
+                        placeholder="ex. 20"
+                        value={row.quantity}
+                        onChange={(event) =>
+                          updateRow(row.key, (current) => ({ ...current, quantity: event.target.value.replace(/\D/g, '') }))
+                        }
+                        className="h-12 w-full min-w-0 border-[1.5px] border-input bg-white px-1.5 text-center text-lg font-bold tabular-nums placeholder:text-base placeholder:font-normal [appearance:textfield] focus-visible:border-ring [&::-webkit-inner-spin-button]:appearance-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => stepQuantity(row.key, 1)}
+                        aria-label={`O bucată în plus, rândul ${index + 1}`}
+                        className="flex w-11 shrink-0 items-center justify-center rounded-r-lg border-[1.5px] border-l-0 border-input bg-paper hover:bg-muted"
+                      >
+                        <Plus className="size-5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex min-w-0 flex-[1_1_96px] flex-col gap-1">
+                    <span className={fieldLabel}>Volum</span>
+                    <output
+                      htmlFor={`buc-${row.key} sectiune-${row.key} lungime-${row.key}`}
+                      className="flex h-12 items-center font-heading text-2xl font-bold whitespace-nowrap tabular-nums"
+                    >
+                      {volume > 0 ? formatVolume(volume) : '—'}
+                    </output>
+                  </div>
+                </div>
+              </div>
+            )
+          })}
+
+          <Button type="button" variant="outline" size="lg" onClick={addRow} className="border-[1.5px] border-dashed border-ink font-bold">
+            <Plus aria-hidden="true" />
+            Adaugă încă o dimensiune
+          </Button>
+
+          <div
+            className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-md bg-ink px-5 py-4.5 text-paper"
+            aria-live="polite"
+          >
+            <span className="font-semibold">
+              {countLabel(rows.length, 'dimensiune', 'dimensiuni')} · {countLabel(totalPieces, 'bucată', 'bucăți')}
+            </span>
+            <span className="flex items-baseline gap-3">
+              <span className="text-sm tracking-[0.08em] text-ink-muted uppercase">Volum total</span>
+              <span className="font-heading text-4xl leading-none font-bold tabular-nums">{formatVolume(totalVolume)}</span>
+            </span>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3 rounded-md border-[1.5px] border-dashed border-input p-4.5">
+            <Camera className="size-7 shrink-0" strokeWidth={1.6} aria-hidden="true" />
+            <div className="flex min-w-55 flex-1 flex-col gap-0.5">
+              <label htmlFor="poza" className="font-bold">
+                Ai lista scrisă pe hârtie?
+              </label>
+              <span className="text-[15px] text-muted-foreground">
+                Fă-i o poză și o trecem noi în ofertă. Merge și o schiță.
+              </span>
+            </div>
+            <input
+              id="poza"
+              name="attachment"
+              type="file"
+              accept={QUOTE_ATTACHMENT_ACCEPT}
+              onChange={(event) => setFileName(event.target.files?.[0]?.name ?? '')}
+              className="min-w-0 flex-1 basis-55 text-[15px] file:mr-3 file:h-11 file:rounded-md file:border-[1.5px] file:border-ink file:bg-white file:px-4 file:font-semibold"
+            />
+            {fileName && <span className="basis-full text-[15px] font-semibold text-success">Atașat: {fileName}</span>}
+          </div>
+        </section>
+
+        {/* 2. Date de contact */}
+        <section aria-labelledby="pas-date" className="flex flex-col gap-4.5 rounded-lg border border-line bg-white p-4 sm:p-7">
+          <StepTitle id="pas-date" number={2}>
+            Unde îți trimitem prețul
+          </StepTitle>
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(240px,100%),1fr))] gap-4">
+            <Field id="nume" label="Nume" required>
+              <Input id="nume" name="name" autoComplete="name" required />
+            </Field>
+            <Field id="telefon" label="Telefon" required>
+              <Input id="telefon" name="phone" type="tel" autoComplete="tel" inputMode="tel" placeholder="07xx xxx xxx" required />
+            </Field>
+            <Field id="email" label="Email" hint="(opțional)">
+              <Input id="email" name="email" type="email" autoComplete="email" />
+            </Field>
+          </div>
+
+          <fieldset className="flex flex-col gap-2">
+            <legend className="pb-2 text-[15px] font-semibold">Cum iei marfa</legend>
+            <div className="flex flex-wrap gap-2.5">
+              <DeliveryOption value="pickup" current={delivery} onSelect={setDelivery} title="Ridic de la depozit" note="Str. Taberei 47" />
+              <DeliveryOption value="city" current={delivery} onSelect={setDelivery} title="Livrare în Tulcea" />
+              <DeliveryOption value="county" current={delivery} onSelect={setDelivery} title="Livrare în județ" />
+            </div>
+          </fieldset>
+
+          {delivery !== 'pickup' && (
+            <Field id="adresa" label="Adresa de livrare" required>
+              <Input id="adresa" name="address" autoComplete="street-address" placeholder="Localitate, stradă, număr" required />
+            </Field>
+          )}
+
+          <Field id="mesaj" label="Mesaj" hint="(opțional)">
+            <Textarea
+              id="mesaj"
+              name="message"
+              rows={3}
+              placeholder="Ex.: am nevoie de marfă până vineri, sau o dimensiune care nu e în listă"
+            />
+          </Field>
+
+          <label className="flex cursor-pointer items-start gap-3 text-[15px] text-[#4a453f]">
+            <input type="checkbox" name="consent" required className="mt-0.5 size-5.5 shrink-0 accent-ink" />
+            <span>
+              Sunt de acord ca Mateka să folosească aceste date doar ca să-mi trimită oferta. *
+            </span>
+          </label>
+
+          {/* Capcană pentru boți: ascunsă pentru oameni */}
+          <div aria-hidden="true" className="absolute -left-[10000px] size-px overflow-hidden">
+            <label>
+              Site web
+              <input type="text" name="website" tabIndex={-1} autoComplete="off" />
+            </label>
+          </div>
+
+          {errorMessage && (
+            <p
+              ref={errorRef}
+              tabIndex={-1}
+              role="alert"
+              className="rounded-md bg-[#fbeae1] px-3.5 py-3 font-semibold text-[#8a2e0c]"
+            >
+              {errorMessage}
+            </p>
+          )}
+
+          <Button type="submit" size="xl" disabled={busy} className="w-full">
+            {isPreparing ? 'Pregătim poza…' : isPending ? 'Se trimite…' : 'Trimite lista pentru ofertă'}
+          </Button>
+          {phones.length > 0 && (
+            <p className="text-center text-[15px] text-muted-foreground">
+              Preferi la telefon?{' '}
+              {phones.map((phone, index) => (
+                <span key={phone}>
+                  {index > 0 ? ' sau ' : ''}
+                  <a href={telHref(phone)} className="font-semibold text-foreground underline underline-offset-2">
+                    {phone}
+                  </a>
+                </span>
+              ))}
+            </p>
+          )}
+        </section>
+      </form>
+    </div>
+  )
+}
+
+function StepTitle({ id, number, children }: { id: string; number: number; children: ReactNode }) {
+  return (
+    <div className="flex items-center gap-3">
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-ink font-bold text-white">
+        {number}
+      </span>
+      <h2 id={id} className="text-[22px] font-bold">
+        {children}
+      </h2>
+    </div>
+  )
+}
+
+function Field({
+  id,
+  label,
+  hint,
+  required,
+  children,
+}: {
+  id: string
+  label: string
+  hint?: string
+  required?: boolean
+  children: ReactNode
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className="text-[15px] font-semibold">
+        {label}
+        {required ? ' *' : ''}
+        {hint ? <span className="font-normal text-muted-foreground"> {hint}</span> : null}
+      </label>
+      {children}
+    </div>
+  )
+}
+
+function DeliveryOption({
+  value,
+  current,
+  onSelect,
+  title,
+  note,
+}: {
+  value: 'pickup' | 'city' | 'county'
+  current: string
+  onSelect: (value: 'pickup' | 'city' | 'county') => void
+  title: string
+  note?: string
+}) {
+  return (
+    <label className="flex min-h-13 flex-[1_1_200px] cursor-pointer items-center gap-2.5 rounded-lg border-[1.5px] border-input px-3.5 py-2.5 has-[:checked]:border-ink has-[:checked]:bg-paper">
+      <input
+        type="radio"
+        name="delivery"
+        value={value}
+        checked={current === value}
+        onChange={() => onSelect(value)}
+        className="size-5 shrink-0 accent-ink"
+      />
+      <span>
+        <span className="block font-semibold">{title}</span>
+        {note && <span className="block text-sm text-muted-foreground">{note}</span>}
+      </span>
+    </label>
+  )
+}
