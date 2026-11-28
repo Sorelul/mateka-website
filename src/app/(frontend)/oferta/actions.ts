@@ -5,6 +5,7 @@ import { after } from 'next/server'
 import { QUOTE_ATTACHMENT_MAX_BYTES, isAllowedAttachmentType } from '@/lib/attachments'
 import { formatSection, lumberTypeLabel, pieceVolumeM3, roundVolume } from '@/lib/lumber'
 import { getPayloadClient } from '@/lib/payload'
+import { visiblePrice } from '@/lib/product-labels'
 import { quoteSummaryParts } from '@/lib/quote-emails'
 import { requestIpHash, tooManyRequestsFromIp } from '@/lib/quote-limits'
 import { sendQuoteEmails, type QuoteEmailAttachment } from '@/lib/send-quote-emails'
@@ -155,7 +156,14 @@ export async function submitQuoteRequest(_previous: SubmitQuoteState, formData: 
     if (!product || product.kind === 'lumber') {
       return error('Un produs din cerere nu mai e disponibil. Reîncarcă pagina și verifică lista.')
     }
-    items.push({ kind: 'product', product: product.id, label: product.title, quantity: line.quantity })
+    items.push({
+      kind: 'product',
+      product: product.id,
+      label: product.title,
+      quantity: line.quantity,
+      // Prețul din catalog, ca punct de plecare pentru ofertă; în admin se poate schimba.
+      unitPrice: visiblePrice(product) ?? undefined,
+    })
   }
 
   const lumberItems = items.filter((item) => item.kind === 'lumber')

@@ -1,8 +1,15 @@
 import type { CollectionConfig } from 'payload'
 
+import { quoteOfferEndpoints } from '../endpoints/quoteOffer'
+import { computeQuoteRequest } from '../hooks/computeQuoteRequest'
+
+/** Câmpuri scrise doar de endpoint-ul care trimite oferta; formularul din admin nu le poate schimba. */
+const writtenBySendOffer = { update: () => false }
+
 /**
  * Cererile de ofertă. Se creează doar din server action (Local API), nu prin REST:
  * accesul implicit Payload cere utilizator logat pentru orice operație.
+ * Oferta se pregătește în admin (preț pe fiecare rând) și se trimite din panoul „Ofertă”.
  */
 export const QuoteRequests: CollectionConfig = {
   slug: 'quote-requests',
@@ -13,6 +20,8 @@ export const QuoteRequests: CollectionConfig = {
     group: 'Cereri',
   },
   defaultSort: '-createdAt',
+  hooks: { beforeChange: [computeQuoteRequest] },
+  endpoints: quoteOfferEndpoints,
   fields: [
     {
       name: 'status',
@@ -61,6 +70,10 @@ export const QuoteRequests: CollectionConfig = {
       type: 'array',
       label: 'Produse cerute',
       labels: { singular: 'Rând', plural: 'Rânduri' },
+      admin: {
+        description:
+          'Pentru ofertă, pune prețul pe fiecare rând și salvează: valorile și totalul se calculează singure. Un rând adăugat de mână are nevoie doar de tip, produs, lungime și bucăți; descrierea și dimensiunile se completează la salvare.',
+      },
       fields: [
         {
           type: 'row',
@@ -79,20 +92,61 @@ export const QuoteRequests: CollectionConfig = {
           ],
         },
         {
+          // Nu e obligatoriu în formular: dacă rămâne gol, hook-ul îl completează din produs sau din dimensiuni.
           name: 'label',
           type: 'text',
           label: 'Descriere (la momentul cererii)',
-          required: true,
-          admin: { description: 'Copie a numelui și dimensiunilor, ca cererea să rămână corectă chiar dacă produsul se schimbă.' },
+          admin: {
+            description:
+              'Copie a numelui și dimensiunilor, ca cererea să rămână corectă chiar dacă produsul se schimbă. Lasă gol la rândurile noi.',
+          },
         },
         {
           type: 'row',
           fields: [
-            { name: 'thicknessCm', type: 'number', label: 'Grosime (cm)' },
-            { name: 'widthCm', type: 'number', label: 'Lățime (cm)' },
-            { name: 'lengthM', type: 'number', label: 'Lungime (m)' },
-            { name: 'quantity', type: 'number', label: 'Bucăți', required: true, min: 1 },
-            { name: 'volumeM3', type: 'number', label: 'Volum (m³)', admin: { readOnly: true } },
+            {
+              name: 'thicknessCm',
+              type: 'number',
+              label: 'Grosime (cm)',
+              admin: { condition: (_, siblingData) => siblingData?.kind !== 'product' },
+            },
+            {
+              name: 'widthCm',
+              type: 'number',
+              label: 'Lățime (cm)',
+              admin: { condition: (_, siblingData) => siblingData?.kind !== 'product' },
+            },
+            {
+              name: 'lengthM',
+              type: 'number',
+              label: 'Lungime (m)',
+              admin: { condition: (_, siblingData) => siblingData?.kind !== 'product' },
+            },
+            { name: 'quantity', type: 'number', label: 'Cantitate', required: true, min: 1 },
+            {
+              name: 'volumeM3',
+              type: 'number',
+              label: 'Volum (m³)',
+              admin: { readOnly: true, condition: (_, siblingData) => siblingData?.kind !== 'product' },
+            },
+          ],
+        },
+        {
+          type: 'row',
+          fields: [
+            { name: 'unitPrice', type: 'number', label: 'Preț (lei cu TVA)', min: 0 },
+            {
+              name: 'priceBasis',
+              type: 'select',
+              label: 'Prețul e pe',
+              defaultValue: 'm3',
+              options: [
+                { label: 'm³', value: 'm3' },
+                { label: 'bucată', value: 'piece' },
+              ],
+              admin: { condition: (_, siblingData) => siblingData?.kind !== 'product' },
+            },
+            { name: 'lineTotal', type: 'number', label: 'Valoare (lei)', admin: { readOnly: true } },
           ],
         },
       ],
@@ -102,6 +156,68 @@ export const QuoteRequests: CollectionConfig = {
       fields: [
         { name: 'totalPieces', type: 'number', label: 'Total bucăți', admin: { readOnly: true } },
         { name: 'totalVolumeM3', type: 'number', label: 'Volum total (m³)', admin: { readOnly: true } },
+      ],
+    },
+    {
+      name: 'offer',
+      type: 'group',
+      label: 'Ofertă',
+      fields: [
+        {
+          type: 'row',
+          fields: [
+            {
+              name: 'deliveryCost',
+              type: 'number',
+              label: 'Transport (lei cu TVA)',
+              min: 0,
+              admin: { description: 'Doar la livrare. Pune 0 dacă e gratuit.' },
+            },
+            { name: 'validDays', type: 'number', label: 'Valabilă (zile)', defaultValue: 7, min: 1 },
+            { name: 'total', type: 'number', label: 'Total ofertă (lei cu TVA)', admin: { readOnly: true } },
+          ],
+        },
+        {
+          name: 'note',
+          type: 'textarea',
+          label: 'Mesaj pentru client',
+          admin: { description: 'Apare în ofertă. De exemplu: „Livrăm marți. Cheresteaua e uscată.”' },
+        },
+        {
+          name: 'sendPanel',
+          type: 'ui',
+          admin: { components: { Field: '/components/admin/QuoteOfferPanel#QuoteOfferPanel' } },
+        },
+        {
+          type: 'row',
+          fields: [
+            {
+              name: 'sentAt',
+              type: 'date',
+              label: 'Trimisă la',
+              access: writtenBySendOffer,
+              admin: { readOnly: true, date: { pickerAppearance: 'dayAndTime', displayFormat: 'd MMM yyyy, HH:mm' } },
+            },
+            {
+              name: 'sentVia',
+              type: 'select',
+              label: 'Trimisă pe',
+              access: writtenBySendOffer,
+              options: [
+                { label: 'Email', value: 'email' },
+                { label: 'WhatsApp', value: 'whatsapp' },
+              ],
+              admin: { readOnly: true },
+            },
+            {
+              name: 'validUntil',
+              type: 'date',
+              label: 'Valabilă până pe',
+              access: writtenBySendOffer,
+              admin: { readOnly: true, date: { pickerAppearance: 'dayOnly', displayFormat: 'd MMM yyyy' } },
+            },
+          ],
+        },
       ],
     },
     {

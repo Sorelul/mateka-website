@@ -43,6 +43,10 @@ La prima intrare în `/admin` îți creezi contul de administrator.
 | `src/lib/quote-list.ts` | Produsele adăugate în cerere, ținute în browser (doar id + cantitate contează; serverul caută restul) |
 | `src/seed/import-old-site.ts` | Importul de pe site-ul vechi |
 | `src/lib/lumber.ts` | Tipuri de cherestea, formatare (2,5 × 15 cm, 0,300 m³), calcul volum |
+| `src/lib/quote-offer.ts` | Oferta: valoarea pe rând, totalul, ce lipsește, textul pentru email și WhatsApp |
+| `src/hooks/computeQuoteRequest.ts` | La salvarea unei cereri: completează rândurile adăugate de mână și recalculează volumele și totalurile |
+| `src/endpoints/quoteOffer.ts`, `src/components/admin/QuoteOfferPanel.tsx` | Panoul „Trimite oferta” din admin și endpoint-ul lui |
+| `src/lib/email-html.ts` | Piesele de HTML comune tuturor emailurilor |
 | `src/seed/` | Datele preluate de pe site-ul vechi |
 
 ## Emailuri
@@ -60,6 +64,30 @@ Emailurile pleacă prin [Resend](https://resend.com). Pentru producție:
 Fără cheie (local), emailurile nu pleacă: Payload scrie în consolă doar cui ar fi fost trimise. Șabloanele sunt în `src/lib/quote-emails.ts`. Dacă trimiterea eșuează, cererea rămâne salvată în admin, iar eroarea apare în log.
 
 Planul gratuit Resend are 100 de emailuri pe zi (fiecare destinatar se numără separat, ziua e în UTC). Dacă depozitul primește mai multe cereri, e nevoie de un plan plătit.
+
+## Oferte din admin
+
+Oferta se face direct pe cererea din admin:
+
+1. Pune prețul pe fiecare rând (cu TVA). La cherestea, alegi dacă e pe m³ sau pe bucată. Produsele cu preț în catalog vin deja cu el, dar se poate schimba. La livrare, completează și transportul (0 dacă e gratuit).
+2. Salvează. Valoarea pe rând și totalul se calculează singure, din volumele rotunjite, ca să le poată reface și clientul.
+3. Din panoul „Trimite oferta”, mai jos pe pagină:
+   - „Vezi oferta” arată emailul exact cum îl primește clientul.
+   - „Trimite pe email” îl trimite. Un „Reply” de la client ajunge la emailul de contact din setări.
+   - „Deschide în WhatsApp” deschide chatul clientului cu textul gata scris.
+
+După trimitere, cererea trece singură pe „Ofertă trimisă”, cu data, canalul și data până la care e valabilă oferta.
+
+La cererile care au doar poză, adaugi rândurile de mână: tip, produs, lungime, bucăți și preț. Descrierea și dimensiunile se completează la salvare, din produs.
+
+Panoul lucrează doar cu ce e salvat: cu modificări nesalvate, butoanele sunt oprite. O a doua trimitere pe email în 10 minute cere confirmare. Fără `RESEND_API_KEY`, local, emailul doar se scrie în consolă. În producție, fără cheie, trimiterea pe email e refuzată, ca să nu apară ca trimisă o ofertă care n-a plecat. Transportul intră în total doar la livrare.
+
+Ca un „Reply” la ofertă să ajungă la cineva, completează emailul de contact în *Setări site*.
+
+**La staging:**
+
+1. Trimite o ofertă reală pe o adresă de test și verifică emailul primit.
+2. Pune temporar o cheie Resend greșită, trimite încă o ofertă și verifică că cererea nu trece pe „Ofertă trimisă”.
 
 ## Limite anti-spam
 

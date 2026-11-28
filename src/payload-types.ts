@@ -146,24 +146,45 @@ export interface QuoteRequest {
   delivery: 'pickup' | 'city' | 'county';
   address?: string | null;
   message?: string | null;
+  /**
+   * Pentru ofertă, pune prețul pe fiecare rând și salvează: valorile și totalul se calculează singure. Un rând adăugat de mână are nevoie doar de tip, produs, lungime și bucăți; descrierea și dimensiunile se completează la salvare.
+   */
   items?:
     | {
         kind?: ('lumber' | 'product') | null;
         product?: (number | null) | Product;
         /**
-         * Copie a numelui și dimensiunilor, ca cererea să rămână corectă chiar dacă produsul se schimbă.
+         * Copie a numelui și dimensiunilor, ca cererea să rămână corectă chiar dacă produsul se schimbă. Lasă gol la rândurile noi.
          */
-        label: string;
+        label?: string | null;
         thicknessCm?: number | null;
         widthCm?: number | null;
         lengthM?: number | null;
         quantity: number;
         volumeM3?: number | null;
+        unitPrice?: number | null;
+        priceBasis?: ('m3' | 'piece') | null;
+        lineTotal?: number | null;
         id?: string | null;
       }[]
     | null;
   totalPieces?: number | null;
   totalVolumeM3?: number | null;
+  offer?: {
+    /**
+     * Doar la livrare. Pune 0 dacă e gratuit.
+     */
+    deliveryCost?: number | null;
+    validDays?: number | null;
+    total?: number | null;
+    /**
+     * Apare în ofertă. De exemplu: „Livrăm marți. Cheresteaua e uscată.”
+     */
+    note?: string | null;
+    sentAt?: string | null;
+    sentVia?: ('email' | 'whatsapp') | null;
+    validUntil?: string | null;
+  };
   attachments?: (number | QuoteAttachment)[] | null;
   internalNotes?: string | null;
   consentAt?: string | null;
@@ -512,10 +533,24 @@ export interface QuoteRequestsSelect<T extends boolean = true> {
         lengthM?: T;
         quantity?: T;
         volumeM3?: T;
+        unitPrice?: T;
+        priceBasis?: T;
+        lineTotal?: T;
         id?: T;
       };
   totalPieces?: T;
   totalVolumeM3?: T;
+  offer?:
+    | T
+    | {
+        deliveryCost?: T;
+        validDays?: T;
+        total?: T;
+        note?: T;
+        sentAt?: T;
+        sentVia?: T;
+        validUntil?: T;
+      };
   attachments?: T;
   internalNotes?: T;
   consentAt?: T;
