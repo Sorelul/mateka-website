@@ -13,7 +13,6 @@
  * care a primit anunțul, următoarea vizită primește deja pagina nouă. Pe alt proces (sau după o
  * repornire) pagina se reface la expirarea plasei de siguranță, deci după cel mult 5 minute
  * (`revalidate = 300`, CACHE_SECONDS). De aceea site-ul rulează cu un singur proces Passenger.
- * Ruta e mai precisă decât `/api/[...slug]` din Payload, deci răspunde ea.
  */
 import { REVALIDATE_HEADERS, verifyRevalidateSignature } from '@mateka/core/outbox'
 import { revalidatePath, revalidateTag } from 'next/cache'

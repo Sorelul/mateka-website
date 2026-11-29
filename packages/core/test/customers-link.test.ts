@@ -1,5 +1,5 @@
 /**
- * `linkCustomer` (contractul cu Cereri): fiecare regulă de azi din apps/site/src/lib/customers.ts, în
+ * `linkCustomer` (contractul cu Cereri): fiecare regulă pe care o avea site-ul cu Payload, în
  * tranzacția celui care cheamă; plus `searchCustomers`, căutarea pentru alegerea clientului.
  */
 import { randomUUID } from 'node:crypto'

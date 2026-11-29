@@ -1,7 +1,7 @@
 /**
  * Calculele cererii, singurul lor loc (ARHITECTURA.md, „Etapa 2, valul 2”): volumul rândului, eticheta
- * rândului de cherestea, valoarea pe rând, transportul și totalul ofertei, mutate din
- * apps/site/src/lib/quote-offer.ts și lumber.ts; plus limitele cererii și citirea numerelor scrise de om.
+ * rândului de cherestea, valoarea pe rând, transportul și totalul ofertei, mutate din site (fostele
+ * quote-offer.ts și lumber.ts); plus limitele cererii și citirea numerelor scrise de om.
  *
  * Fără zod și fără nimic de pe server, ca site-ul să le poată folosi în browser fără să încarce
  * formularele adminului. `forms/requests` le exportă și el, mai departe.
@@ -48,7 +48,7 @@ export const MAX_BANI = 2_147_483_647
 /** Cel mai mare volum care încape în coloanele `numeric(12,6)` (un rând sau totalul). */
 export const MAX_VOLUME_M3 = 999_999
 
-/** Poza listei sau PDF-ul de la client: tipurile de azi (apps/site/src/lib/attachments.ts), cel mult 10 MB. */
+/** Poza listei sau PDF-ul de la client, cel mult 10 MB (aceleași ca înainte). Formularul site-ului le ia de aici. */
 export const QUOTE_ATTACHMENT_TYPES = [
   'image/jpeg',
   'image/png',
@@ -65,7 +65,7 @@ export const isQuoteAttachmentType = (type: string): boolean =>
   (QUOTE_ATTACHMENT_TYPES as readonly string[]).includes(type.toLowerCase().split(';')[0]!.trim())
 
 /**
- * Limitele formularului de pe site, ca să nu poată fi folosit pentru spam (apps/site/src/lib/quote-limits.ts):
+ * Limitele formularului de pe site, ca să nu poată fi folosit pentru spam (aceleași ca pe vremea Payload):
  * - de pe același IP (amprenta lui), cel mult `perIpPerHour` cereri pe oră și `perIpPerDay` pe zi;
  * - confirmarea pe email pleacă de cel mult `confirmationsPerAddressPerDay` ori pe zi la aceeași adresă
  *   și, în total, de cel mult `confirmationsPerHour` ori pe oră și `confirmationsPerDay` ori pe zi.
@@ -271,7 +271,7 @@ export const catalogPriceSuggestion = (
 
 /**
  * `quote_requests.search_text`: nume, telefon (scris și normalizat), email, rândurile; fără diacritice.
- * Aceeași formă ca la copierea din Payload (apps/site/src/seed/copy/search-text.ts).
+ * Aceeași formă ca la copierea din Payload (scriptul e în istoricul git, la 17281ff).
  */
 export const requestSearchText = (input: {
   name: string

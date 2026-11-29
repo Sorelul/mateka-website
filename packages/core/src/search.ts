@@ -98,7 +98,7 @@ export const normalizeEmail = (email: string | null | undefined): string | null 
   return value.includes('@') ? value : null
 }
 
-/** „Scândură 2,5 × 15 cm” → „scandura-2-5-x-15-cm”. Copiat din apps/site/src/lib/slugify.ts. */
+/** „Scândură 2,5 × 15 cm” → „scandura-2-5-x-15-cm”, la fel ca slug-urile făcute pe vremea Payload. */
 export const slugify = (input: string): string =>
   input
     .normalize('NFD')

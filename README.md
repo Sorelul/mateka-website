@@ -3,8 +3,8 @@
 Un singur repo, cu npm workspaces, pentru site-ul public și adminul nou.
 
 ```
-apps/site       @mateka/site    site-ul public (Next.js + Payload, ca până acum)
-apps/admin      @mateka/admin   adminul nou, pe admin.matekaprodistribution.ro (login, meniul, Furnizori; restul „în lucru”)
+apps/site       @mateka/site    site-ul public (Next.js), pe aceeași bază ca adminul
+apps/admin      @mateka/admin   adminul, pe admin.matekaprodistribution.ro
 packages/db     @mateka/db      schema Drizzle, migrările și conexiunea la baza nouă
 packages/core   @mateka/core    logica comună: servicii, drepturi, calcule
 docs/           arhitectura adminului nou și deploy-ul pe Plesk
@@ -22,13 +22,15 @@ npm run dev          # site-ul: http://localhost:3000
 npm run dev:admin    # adminul nou: http://localhost:3001
 ```
 
-Variabilele de mediu: site-ul le citește din `apps/site/.env` (model: `apps/site/.env.example`), adminul și `packages/db` din `.env` de la rădăcină (model: `.env.example`).
+O bază doar migrată e goală. Datele (catalogul, pozele) vin dintr-o copie a bazei și a folderului `storage/`, ca la primul deploy (`docs/deploy-plesk.md`).
 
-Alte comenzi de la rădăcină: `npm run lint`, `npm run test`, `npm run build:local` și `npm run start:local` (build și pornire de producție pentru site, fără migrări pe baza locală), `npm run db:down`, `npm run db:generate` (migrare nouă din schemă), `npm run db:migrate`, `npm run admin:create -- --email … --name …` (primul administrator), `npm run test:admin` (testele adminului nou, pe o bază de test creată și ștearsă de ele).
+Variabilele de mediu: site-ul le citește din `apps/site/.env` (model: `apps/site/.env.example`), adminul și `packages/db` din `.env` de la rădăcină (model: `.env.example`). Amândouă au același `DATABASE_URL` (local: `mateka_app`).
+
+Alte comenzi de la rădăcină: `npm run lint`, `npm run test`, `npm run build` și `npm start` (build și pornire de producție pentru site), `npm run db:down`, `npm run db:generate` (migrare nouă din schemă), `npm run db:migrate`, `npm run admin:create -- --email … --name …` (primul administrator), `npm run test:admin` (testele adminului nou, pe o bază de test creată și ștearsă de ele).
 
 ## Mai departe
 
-- [apps/site/README.md](apps/site/README.md): tot ce ține de site (pagini, Payload, migrări, emailuri, SEO, teste)
+- [apps/site/README.md](apps/site/README.md): tot ce ține de site (pagini, emailuri, SEO, teste)
 - [apps/admin/README.md](apps/admin/README.md): adminul nou, pe scurt
 - [docs/admin-nou/ARHITECTURA.md](docs/admin-nou/ARHITECTURA.md): regulile pentru adminul nou
 - [docs/deploy-plesk.md](docs/deploy-plesk.md): deploy pe Plesk, cu extensiile Git și Node.js

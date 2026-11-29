@@ -1,6 +1,6 @@
 /**
  * Contractul cu Cereri (ARHITECTURA.md, „Etapa 2”): cum se leagă o cerere nouă de un client, după
- * regulile de azi (apps/site/src/lib/customers.ts), și căutarea de clienți pentru alegerea de mână.
+ * regulile pe care le avea site-ul cu Payload, și căutarea de clienți pentru alegerea de mână.
  *
  * Regulile:
  * - Telefonul e cheia principală: același număr normalizat (0722…, +40 722…, 0040722…) = același client.

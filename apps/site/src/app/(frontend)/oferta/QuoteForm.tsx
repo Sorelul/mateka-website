@@ -15,13 +15,17 @@ import {
   type ReactNode,
 } from 'react'
 
-import { lineVolumeM3, roundVolume } from '@mateka/core/forms/requests-math'
+import {
+  lineVolumeM3,
+  QUOTE_ATTACHMENT_ACCEPT,
+  QUOTE_ATTACHMENT_MAX_BYTES,
+  roundVolume,
+} from '@mateka/core/forms/requests-math'
 
 import { Button } from '@/components/ui/button'
 import { track } from '@/lib/analytics'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { QUOTE_ATTACHMENT_ACCEPT, QUOTE_ATTACHMENT_MAX_BYTES } from '@/lib/attachments'
 import { telHref } from '@/lib/contact'
 import type { LumberCatalogType, LumberSection } from '@/lib/lumber-catalog'
 import { clearQuoteList, removeFromQuoteList, setQuoteListQuantity, useQuoteList } from '@/lib/quote-list'

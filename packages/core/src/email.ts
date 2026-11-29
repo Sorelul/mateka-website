@@ -3,7 +3,8 @@
  * Fără RESEND_API_KEY, emailul nu pleacă:
  * - local (în afara producției), destinatarul, subiectul și textul (cu linkul) apar în consolă;
  * - în producție, în log apar doar destinatarul, subiectul și un avertisment. Corpul nu, pentru că
- *   are linkuri de parolă, iar logurile le pot citi și alții. Piesele de HTML sunt cele din apps/site/src/lib/email-html.ts.
+ *   are linkuri de parolă, iar logurile le pot citi și alții. Piesele de HTML (mai jos) sunt cele ale emailurilor
+ *   de pe vremea Payload, ca emailurile să arate la fel.
  * Doar pe server.
  */
 import { Resend } from 'resend'

@@ -1,8 +1,8 @@
 /**
- * Adresele vechi ale pozelor, din Payload: /api/media/file/<nume>. Se caută după numele vechi
+ * Adresele vechi ale pozelor, de pe vremea Payload: /api/media/file/<nume>. Se caută după numele vechi
  * (`files.legacyFilename`, colecția `media`) și trimit cu 301 la /poze/<id>. Merge și cu o mărime în
- * nume („poza-300x200.webp” → poza întreagă). Ruta e mai precisă decât `/api/[...slug]` din Payload,
- * deci răspunde ea, cât timp Payload e încă instalat.
+ * nume („poza-300x200.webp” → poza întreagă). Rămân cât timp mai circulă linkuri vechi (Google, WhatsApp,
+ * listele de ofertă salvate în browser).
  *
  * `Location` e relativ: în spatele nginx/Passenger, `request.url` poate avea altă gazdă sau http.
  * `next/image` nu urmează redirecturi: paginile folosesc direct /poze/<id>.

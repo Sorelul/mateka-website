@@ -1,7 +1,7 @@
 // Fișierul de pornire pentru Plesk: extensia Node.js pornește aplicația cu Passenger, care rulează un fișier, fără argumente.
 // E un server Next minim, în mod producție, pe build-ul din .next (făcut înainte cu `npm run build`).
 process.env.NODE_ENV = process.env.NODE_ENV || 'production'
-// media/ și alte căi relative se citesc din folderul aplicației, oricum ar fi pornit procesul.
+// Căile relative (.next, public/) se citesc din folderul aplicației, oricum ar fi pornit procesul.
 process.chdir(__dirname)
 
 const http = require('http')

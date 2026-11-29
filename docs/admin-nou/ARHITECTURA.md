@@ -4,14 +4,14 @@ Documentul e contractul pentru toți cei care lucrează la adminul nou (oameni s
 
 ## De ce
 
-Adminul Payload e prea tehnic pentru oamenii din depozit. Construim un admin propriu, separat, pe `admin.matekaprodistribution.ro`, cu interfața din [ecranele aprobate](https://claude.ai/artifact/FbFdqCnXzFtKfXqiBYn9St): liste de lucru („De sunat”, „De trimis oferta”), cuvinte din depozit, nu din programare. La final scoatem Payload din site.
+Adminul Payload e prea tehnic pentru oamenii din depozit. Construim un admin propriu, separat, pe `admin.matekaprodistribution.ro`, cu interfața din [ecranele aprobate](https://claude.ai/artifact/FbFdqCnXzFtKfXqiBYn9St): liste de lucru („De sunat”, „De trimis oferta”), cuvinte din depozit, nu din programare.
 
-Până la mutarea site-ului pe baza nouă, Payload rămâne instalat și site-ul merge ca acum.
+Payload a fost scos din repo în etapa 3 (valul 3, vezi mai jos). Site-ul și adminul folosesc aceeași bază, din `DATABASE_URL`.
 
 ## Structura repo-ului
 
 ```
-apps/site       @mateka/site    site-ul public (Next.js; azi încă cu Payload)
+apps/site       @mateka/site    site-ul public (Next.js), pe aceeași bază ca adminul
 apps/admin      @mateka/admin   adminul nou (Next.js), pe subdomeniul admin.
 packages/db     @mateka/db      schema Drizzle, migrările, conexiunea la Postgres
 packages/core   @mateka/core    logica: servicii, drepturi, calcule (cherestea, oferte, clienți)
@@ -20,8 +20,8 @@ docs/           documentație (asta, deploy pe Plesk)
 
 - **npm workspaces.** Un singur `package-lock.json`, la rădăcină. `npm install` / `npm ci` se rulează doar din rădăcină.
 - **Pachetele interne sunt cod TypeScript, fără build propriu.** Aplicațiile le compilează prin `transpilePackages: ['@mateka/db', '@mateka/core']`. Fiecare pachet își declară intrările în `exports` din `package.json`.
-- **Variabile de mediu:** fiecare aplicație are ale ei, ca pe Plesk (unde se pun din extensia Node.js). Local: `apps/site/.env` (baza Payload, până la mutare) și `.env` la rădăcină pentru adminul nou și `packages/db`. Adminul îl încarcă din `next.config.ts`: `updateInitialEnv(process.env)` și apoi `loadEnvConfig(rădăcină, dev, console, true)`. Un `loadEnvConfig` simplu nu ajunge, pentru că Next a citit deja env-ul aplicației și îl ține în cache.
-- **Porturi locale:** site 3000, admin 3001. Postgres din Docker pe 5433: baza Payload `mateka`, baza nouă `mateka_app`.
+- **Variabile de mediu:** fiecare aplicație are ale ei, ca pe Plesk (unde se pun din extensia Node.js). Local: `apps/site/.env` pentru site și `.env` la rădăcină pentru admin și `packages/db`; amândouă cu același `DATABASE_URL` (local `mateka_app`). Adminul îl încarcă din `next.config.ts`: `updateInitialEnv(process.env)` și apoi `loadEnvConfig(rădăcină, dev, console, true)`. Un `loadEnvConfig` simplu nu ajunge, pentru că Next a citit deja env-ul aplicației și îl ține în cache.
+- **Porturi locale:** site 3000, admin 3001. Postgres din Docker pe 5433: baza `mateka_app` (a site-ului și a adminului). Mai e acolo `mateka`, baza veche a Payload, păstrată doar local: nu o folosește nimic, iar migrările o refuză.
 
 ## Tehnologii
 
@@ -32,14 +32,14 @@ docs/           documentație (asta, deploy pe Plesk)
 | Login | Better Auth 1.7 (fixat la 1.7.27), adaptorul Drizzle, email + parolă | Sesiuni în baza noastră; fără înregistrare publică; limita de încercări tot în bază |
 | Interfața adminului | shadcn/ui (Tailwind 4), lucide, TanStack Table **v9**, react-hook-form, zod 4 | Componente pe care le putem schimba oricât. Atenție: shadcn folosește acum TanStack Table v9 (`useTable`, `tableFeatures`); exemplele vechi v8 (`useReactTable`) nu merg |
 | Descrierile de produs | Tiptap 3, cu: îngroșat, cursiv, titlu (h3), listă, link, tabel | Exact ce folosesc azi cele 113 descrieri; HTML curățat la salvare |
-| Emailuri | SDK-ul Resend | Fără Payload la mijloc |
+| Emailuri | SDK-ul Resend | Direct din servicii, prin coada `outbox` sau pe loc |
 
 ## Reguli de cod
 
 - **Drepturile se verifică în servicii, nu doar în interfață.** Fiecare acțiune trece printr-un serviciu din `@mateka/core` cu forma `(ctx, input)`, unde `ctx = { db, actor, now }`. Serviciul cheamă `requirePermission(ctx, modul, acțiune)` înainte de orice: întoarce colegul sau eroarea `forbidden` (`const allowed = requirePermission(…); if (!allowed.ok) return allowed`). Server actions și rutele din admin sunt doar învelișuri subțiri peste servicii: `serviceContext()` (din `apps/admin/src/lib/session.ts`) recitește colegul din bază la fiecare cerere. Modelul de urmat e modulul Furnizori (`@mateka/core/services/suppliers`, `apps/admin/src/app/(admin)/furnizori`).
 - **Ce merge și în browser** stă separat de ce e doar pe server: `@mateka/core/permissions`, `/format`, `/search`, `/forms/<modul>` (schema zod și etichetele formularului) nu importă nimic de pe server; `/services/*`, `/storage`, `/outbox`, `/email`, `/users`, `/audit` sunt doar pentru server.
 - **Rezultatul unui serviciu:** `{ ok: true, data }` sau `{ ok: false, error: { code, message, fields? } }`, cu `code` din `forbidden | not_found | invalid | conflict`. `message` e în română, pentru om, și spune ce e de făcut.
-- **Drepturile:** `can(user, modul, acțiune)` din `@mateka/core/permissions` (mutat din `apps/site/src/access/permissions.ts`). Modulele: `cereri, clienti, produse, categorii, furnizori, setari`, plus `echipa` doar pentru administrator. Presetările de rol (Vânzări, Depozit și catalog, Doar se uită, Administrator, Altfel) sunt definite o singură dată, tot acolo (`permissionsForRole`). Un modul nou (stoc, flotă) = o intrare în listă, plus o intrare în `apps/admin/src/lib/modules.ts` (meniul și pagina „În lucru”).
+- **Drepturile:** `can(user, modul, acțiune)` din `@mateka/core/permissions` (mutat din adminul Payload al site-ului). Modulele: `cereri, clienti, produse, categorii, furnizori, setari`, plus `echipa` doar pentru administrator. Presetările de rol (Vânzări, Depozit și catalog, Doar se uită, Administrator, Altfel) sunt definite o singură dată, tot acolo (`permissionsForRole`). Un modul nou (stoc, flotă) = o intrare în listă, plus o intrare în `apps/admin/src/lib/modules.ts` (meniul și pagina „În lucru”).
 - **Istoric:** orice schimbare făcută de un om (preț, ofertă trimisă, unire de clienți, drepturi) scrie un rând în `audit_log`, în aceeași tranzacție. La ștergere, `changes` păstrează ce date avea lucrul șters și ce era legat de el (de exemplu id-urile produselor rămase fără furnizor).
 - **Tranzacții:** în `db.transaction(async (tx) => …)`, un eșec (`notFound`, `conflict`…) se întoarce doar **înainte de prima scriere**. După o scriere, orice problemă se **aruncă** (`throw`), ca Postgres să anuleze tot; un `return` după o scriere ar salva jumătate de schimbare.
 - **Id-uri și versiuni** din adrese și formulare trec prin `idSchema` / `parseId` din `@mateka/core/services/context` (întreg între 1 și 2.147.483.647). Un id ciudat dă `not_found` sau `invalid`, nu eroare 500 din Postgres.
@@ -57,7 +57,7 @@ docs/           documentație (asta, deploy pe Plesk)
 - Un singur folder de stocare, în afara aplicațiilor: `STORAGE_DIR` (pe server, de exemplu `/var/www/vhosts/matekaprodistribution.ro/storage`). Ambele aplicații îl citesc printr-un singur helper din `@mateka/core/storage`.
 - `public/` (pozele produselor) le servește site-ul, printr-o rută proprie.
 - `private/` (poze și fișiere de la clienți, contracte) le servește doar adminul, după verificarea drepturilor, cu headerele din `fileResponseHeaders` (`Content-Disposition`, `Content-Security-Policy: sandbox`, `X-Content-Type-Options: nosniff`).
-- Nume de fișiere aleatorii; tipurile permise și limita de 10 MB rămân cele de acum (`apps/site/src/lib/attachments.ts`). Fișierele se scriu cu drepturi `640`.
+- Nume de fișiere aleatorii; la cereri, tipurile permise și limita de 10 MB sunt `QUOTE_ATTACHMENT_*` din `@mateka/core/forms/requests-math` (le folosește și formularul site-ului). Fișierele se scriu cu drepturi `640`.
 - **Pentru cine face încărcarea și servirea fișierelor** (cereri, clienți, catalog):
   - limita de mărime se pune **înainte** ca cererea să fie citită în memorie: `client_max_body_size` în nginx (Plesk, „Additional nginx directives”), `experimental.serverActions.bodySizeLimit` în `next.config.ts` pentru server actions, iar într-o rută proprie se verifică `Content-Length` și se oprește citirea peste 10 MB; `checkUpload` e ultima plasă, nu singura;
   - un fișier se servește doar după `files.id`, niciodată după cale sau nume venite din browser, și doar după `requirePermission` pe lucrul de care e legat (cererea, clientul);
@@ -76,6 +76,7 @@ Pașii exacți sunt în `docs/deploy-plesk.md`. Pe scurt:
 - Site-ul și subdomeniul `admin.` stau în același abonament Plesk, ca să aibă același utilizator de sistem și să vadă același `STORAGE_DIR`.
 - Cookie-urile de login sunt doar pe `admin.` (fără `Domain=.matekaprodistribution.ro`), `Secure` când `BETTER_AUTH_URL` e https.
 - Primul administrator se face din SSH, cu `npm run admin:create -- --email … --name …` (scrie linkul de setare a parolei).
+- La primul deploy, baza de pe server se umple din copia bazei locale (`pg_dump -Fc` local, `pg_restore --no-owner` pe server), iar `STORAGE_DIR` din folderul local `storage/`, **înainte** de primul build al site-ului.
 
 ## Etape
 
@@ -88,7 +89,9 @@ Pașii exacți sunt în `docs/deploy-plesk.md`. Pe scurt:
    - D. Datele de pe site și Echipa (conturi, linkuri de setare a parolei)
    - E. Site-ul pe baza nouă (fără Payload)
    - F. Copierea datelor din baza Payload și conversia descrierilor în HTML
-3. **Verificare și trecere:** la cherestea 22 de produse, „pavele” găsește 41, „bca” 5, toate cele 191 de adrese vechi răspund 200, regulile de drepturi trec testele. Apoi scoatem Payload.
+3. **Verificare și trecere:** la cherestea 22 de produse, „pavele” găsește 41, „bca” 5, toate cele 284 de adrese vechi răspund 200 (lista de acum; prima numărătoare, pe site-ul vechi, avea 191), regulile de drepturi trec testele. Apoi scoatem Payload.
+   - **Făcut:** copierea finală (proba de la urmă nu mai găsea nimic nou); valul 3: Payload scos din repo, site-ul pe `DATABASE_URL` (mai jos). Verificat local pe build-ul de producție: toate cele 284 de adrese vechi ajung la 200, cheresteaua are 22 de dimensiuni, `/admin` și `/api/users` dau 404, `/api/media/file/<nume>` trimite cu 301 la `/poze/<id>`.
+   - **Rămâne:** primul deploy pe server, cu baza și fișierele copiate de pe calculatorul local (`docs/deploy-plesk.md`, „Primul deploy”).
 
 ## Echipa (lane D): reguli pentru serviciul de conturi
 
@@ -103,7 +106,7 @@ Pașii exacți sunt în `docs/deploy-plesk.md`. Pe scurt:
 - Fiecare lucrează doar în folderele primite. Ce e în afara lor se cere coordonatorului.
 - Migrările și `package-lock.json` le schimbă doar cel care deține fundația; ceilalți cer.
 - Nimeni nu face commit sau push; le face coordonatorul, când cere proprietarul.
-- Pe baza locală Payload (`mateka`) nu se răspunde niciodată „da” la întrebarea „data loss will occur, proceed?”. Build-urile locale ale site-ului merg cu `SKIP_PROD_MIGRATIONS=1`.
+- Baza locală veche a Payload (`mateka`) nu se atinge: nici migrări, nici scrieri. Build-urile locale ale site-ului merg cu `DATABASE_URL` spre `mateka_app` (sau spre o copie a ei, pentru teste).
 - Testele care ating baza folosesc o bază de test separată, creată și ștearsă de test (`mateka_test_…`, vezi `packages/core/test/global-setup.ts`). Toate testele adminului nou: `npm run test:admin`.
 
 ## Etapa 2: cine ce deține
@@ -124,7 +127,7 @@ Contracte între ei (semnătura nu se schimbă fără coordonator):
 - `/fisiere/[id]` (B) servește fișierele private, după dreptul pe ce le deține (client → `clienti`, cerere → `cereri`). `/poze/[id]` (C) servește pozele publice în admin.
 - `HistoryList` din `apps/admin/src/components/history` și `@mateka/core/services/history` (C): „Cine ce a schimbat”, refolosit de toate modulele. Istoricul pentru `site_settings` cere „Vede” la Date de pe site, iar pentru conturi doar administratorul: acolo apar adresele care primesc cererile și drepturile.
 - Site-ul citește datele de pe site fără câmpurile interne (adresele care primesc cererile, confirmarea pentru client).
-- **Prețurile pe site (E).** Contează `saleMode` al produsului, ales în admin la fiecare produs (și la cherestea): doar la `price` se arată `priceBani` cu `priceUnit`. La „Cere ofertă” `priceBani` e un preț intern, pentru oferte: nu apare în pagină, în JSON-LD sau în datele trimise browserului. Regula veche din `product-labels.ts` (cherestea = fără preț) dispare. `on_order` fără zile se arată „La comandă”.
+- **Prețurile pe site (E).** Contează `saleMode` al produsului, ales în admin la fiecare produs (și la cherestea): doar la `price` se arată `priceBani` cu `priceUnit`. La „Cere ofertă” `priceBani` e un preț intern, pentru oferte: nu apare în pagină, în JSON-LD sau în datele trimise browserului. Regula veche din `product-labels.ts` (cherestea = fără preț) a dispărut, cu tot cu fișierul. `on_order` fără zile se arată „La comandă”.
 - **Categoria `cherestea`.** Site-ul o recunoaște după slug (căutarea pe dimensiuni). Adminul nu lasă slug-ul ei să se schimbe și nu o lasă ștearsă.
 - **Pozele:** `alt` gol înseamnă „folosește titlul” (site-ul pune `alt || title`).
 - `sanitizeProductHtml` din `@mateka/core/html` (coordonator): orice HTML de descriere trece pe aici.
@@ -140,12 +143,12 @@ Valul 1 (B, C, D, F) e gata. Aceleași reguli ca mai sus: fiecare scrie doar în
 | A. Cereri și oferte | `packages/core/src/forms/requests*.ts`, `src/services/requests*.ts`, testele lor (`packages/core/test/requests*`); în `packages/core/src/outbox.ts` doar livrarea din coadă; `packages/core/src/services/home.ts`; `apps/admin/src/app/(admin)/cereri/**`, `apps/admin/scripts/outbox-drain.ts`, `apps/admin/test/cereri*` | 3034, `.next-cereri`, `mateka_lane_cereri` |
 | E. Site-ul pe baza nouă | `apps/site/**`, fără fișierele Payload de mai jos; `packages/core/src/site/**` (citirile publice) și testele lor (`packages/core/test/site*`) | 3035, `.next-lane-site`, `mateka_lane_site` (copie a `mateka_app`, deci cu datele copiate din Payload) |
 
-**Payload rămâne instalat până după copierea finală**, pentru că `copy:new-db` rulează prin `payload run`. „Site-ul fără Payload” înseamnă: paginile publice, formularul, sitemap-ul și `lib`-urile lor nu mai importă nimic din Payload. E nu schimbă `src/payload.config.ts`, `src/payload-types.ts`, `src/collections/**`, `src/globals/**`, `src/fields/**`, `src/hooks/**`, `src/endpoints/**`, `src/access/**`, `src/components/admin/**`, `src/app/(payload)/**`, `src/migrations/**`, `src/seed/**`. Un fișier din `src/lib` importat de ele își păstrează exporturile; codul nou intră în fișiere noi. Scoaterea Payload e un pas separat, după val.
+*(Istoric, până la valul 3.)* **Payload a rămas instalat până după copierea finală**, pentru că `copy:new-db` rula prin `payload run`. „Site-ul fără Payload” însemna: paginile publice, formularul, sitemap-ul și `lib`-urile lor nu mai importă nimic din Payload. E nu schimbă `src/payload.config.ts`, `src/payload-types.ts`, `src/collections/**`, `src/globals/**`, `src/fields/**`, `src/hooks/**`, `src/endpoints/**`, `src/access/**`, `src/components/admin/**`, `src/app/(payload)/**`, `src/migrations/**`, `src/seed/**`. Un fișier din `src/lib` importat de ele își păstrează exporturile; codul nou intră în fișiere noi. Scoaterea Payload e un pas separat, după val.
 
 Contracte (semnătura nu se schimbă fără coordonator):
 
-- **Baza nouă în site: `NEW_DATABASE_URL`** (același nume ca la copiere), cu un client făcut cu `createDb` într-un helper al site-ului. În `apps/site` nu se cheamă `getDb()`: acolo `DATABASE_URL` e încă baza Payload. La scoaterea Payload, variabila se redenumește `DATABASE_URL`.
-- **Calculele cererii au un singur loc: `@mateka/core/forms/requests` (A)**, fără importuri de server, ca să meargă și în browser. Acolo stau volumul rândului (cu `pieceVolumeM3` din `forms/products`), eticheta rândului de cherestea, valoarea pe rând, transportul și totalul ofertei, mutate din `apps/site/src/lib/quote-offer.ts` și `lumber.ts`. Nimeni nu le scrie a doua oară.
+- **Baza în site** *(istoric)*: în valul 2, site-ul citea baza nouă din `NEW_DATABASE_URL`, pentru că `DATABASE_URL` era încă baza Payload. În valul 3 variabila a devenit `DATABASE_URL`, iar `apps/site/src/lib/new-db.ts` cheamă `getDb()` din `@mateka/db`, ca adminul.
+- **Calculele cererii au un singur loc: `@mateka/core/forms/requests` (A)**, fără importuri de server, ca să meargă și în browser. Acolo stau volumul rândului (cu `pieceVolumeM3` din `forms/products`), eticheta rândului de cherestea, valoarea pe rând, transportul și totalul ofertei, mutate din fostele `quote-offer.ts` și `lumber.ts` ale site-ului. Nimeni nu le scrie a doua oară: în browser se iau din `@mateka/core/forms/requests-math` (fără zod), iar `apps/site/src/lib/lumber.ts` a rămas doar cu afișarea (etichete, secțiunea, volumul scris).
 - **Cererea de pe site: o scrie A, o cheamă E.** Funcția e `submitSiteQuote(db, input, options?)` din `@mateka/core/services/requests-site`. E intrare publică: nu are coleg, deci nici `requirePermission`. Forma intrării:
 
   ```ts
@@ -183,7 +186,7 @@ Contracte (semnătura nu se schimbă fără coordonator):
 
   **Site-ul face:**
   - citește formularul și câmpul-capcană;
-  - citește IP-ul și îi face amprenta (HMAC cu `QUOTE_IP_SECRET`, nu cu `PAYLOAD_SECRET`);
+  - citește IP-ul și îi face amprenta (HMAC cu `QUOTE_IP_SECRET`, o cheie doar a site-ului);
   - cheamă serviciul, apoi `after(() => deliverOutbox(db, { ids: outboxIds }))`.
 - **Coada `outbox`, partea de livrare (A):**
   - `deliverOutbox(db, { ids?, limit? })` ia lucrările scadente fără să le ia de două ori (`FOR UPDATE SKIP LOCKED` sau un împrumut pe `nextAttemptAt`).
@@ -197,5 +200,16 @@ Contracte (semnătura nu se schimbă fără coordonator):
 - **Adresele din admin:** o cerere se deschide la `/cereri/[id]`. Clienți are deja linkuri acolo.
 - **Pozele de pe site (E):**
   - Pozele publice le servește o rută a site-ului, după `files.id`, prin `@mateka/core/storage`.
-  - Adresele vechi `/api/media/file/<nume>` sunt o rută care caută fișierul după numele vechi, nu o regulă din `redirects()`. Ruta trebuie să aibă întâietate față de `/api/[...slug]` din Payload și să meargă și pentru variantele cu mărime.
+  - Adresele vechi `/api/media/file/<nume>` sunt o rută care caută fișierul după numele vechi, nu o regulă din `redirects()`. Ruta merge și pentru variantele cu mărime (cât timp a existat Payload, avea întâietate față de `/api/[...slug]` al lui).
 - **Anunțul de la admin (E):** `POST /api/revalidate` pe site verifică cu `verifyRevalidateSignature` (`REVALIDATE_SECRET`) și reface căile și etichetele primite. Serviciile catalogului trimit deja `tags: ['catalog']`.
+
+## Etapa 3, valul 3: Payload scos
+
+Un singur lucrător. Copierea finală era făcută, iar ambele baze locale erau salvate în `backup/`.
+
+- **Scos din `apps/site`:** configurația și tipurile Payload, colecțiile, globalele, câmpurile, hook-urile, endpoint-urile, `src/access/`, `src/components/admin/`, `src/app/(payload)/`, migrările Payload, `src/seed/` (inclusiv copierea), `lib`-urile folosite doar de ele (`slugify`, `email-html`, `customers`, `product-labels`, `quote-emails`, `quote-offer`, `revalidate`, `attachments`), testul e2e al adminului vechi și helperele lui. Totul e în istoricul git, la `17281ff`.
+- **O singură variabilă pentru bază:** site-ul citește `DATABASE_URL`, prin `getDb()` din `@mateka/db` (`apps/site/src/lib/new-db.ts`). `NEW_DATABASE_URL` și `PAYLOAD_SECRET` nu mai există. `siteDb()` refuză o adresă spre baza veche `mateka` (un `apps/site/.env` rămas de dinainte), cu un mesaj care spune ce e de schimbat.
+- **Dependențe:** scoase `payload`, `@payloadcms/*`, `graphql`, `dotenv`, `drizzle-orm` (site-ul nu-l importă direct) și `@testing-library/react`. `jose` a intrat la admin: Better Auth îl cere ca peer, iar cu `legacy-peer-deps=true` (`.npmrc`) nu se instalează singur; până acum îl aducea Payload, în altă versiune. Adminul își declară și ce importă direct: `drizzle-orm` (dependență) și `sharp` (doar pentru teste), la aceleași versiuni ca în `@mateka/core`. `engines.node`: `^22.13.0 || >=24.0.0`, după dependențe.
+- **Build-ul site-ului** nu mai are nevoie de `--max-old-space-size=4096` și nici de `build:local` / `start:local`: `npm run build` și `npm start`, de la rădăcină sau din `apps/site`.
+- `packages/db/drizzle.config.ts` refuză în continuare o bază numită `mateka` (și scrisă „/mateka/” sau codată) și scrie pe ecran ținta (`gazdă:port/bază`, fără utilizator și parolă) înainte de orice.
+- Ce a rămas, intenționat: rutele `/api/media/file/<nume>` (linkurile vechi la poze), tabelele `legacy_copy_*` și coloanele `legacy*` din `files` (registrul copierii), folderele locale `apps/site/media` și `apps/site/uploads` (date vechi, în `.gitignore`), notele „copiat din Payload” din cod și din documentație.

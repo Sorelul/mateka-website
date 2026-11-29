@@ -4,7 +4,7 @@ Schema e în `packages/db/src/schema/`, scrisă cu Drizzle 0.45. Aici e lista ta
 
 ## Cum se folosește
 
-- **Versiuni.** `packages/db` folosește exact versiunile aduse deja de Payload la rădăcină: `drizzle-orm` 0.45.2, `drizzle-kit` 0.31.7, `pg` 8.20.0, `@types/pg` 8.20.0. Așa există o singură copie a fiecăruia, fără `packages/db/node_modules`. Când se scoate Payload, versiunile se pot ridica.
+- **Versiuni.** `packages/db` folosește exact versiunile aduse la început de Payload la rădăcină: `drizzle-orm` 0.45.2, `drizzle-kit` 0.31.7, `pg` 8.20.0, `@types/pg` 8.20.0. Așa există o singură copie a fiecăruia, fără `packages/db/node_modules`. Payload a fost scos în valul 3, deci versiunile se pot ridica, deliberat, în toate pachetele odată.
 - **Numele coloanelor.** Cheile din TS sunt camelCase, coloanele din bază snake_case. Pentru asta, clientul și drizzle-kit au nevoie de aceeași setare:
   ```ts
   drizzle({ client: pool, schema, casing: 'snake_case' })                 // packages/db/src/index.ts
@@ -13,7 +13,7 @@ Schema e în `packages/db/src/schema/`, scrisă cu Drizzle 0.45. Aici e lista ta
   ```
   `drizzle-kit generate` aplică setarea. `drizzle-kit export` o ignoră și scoate nume camelCase, deci nu-l folosiți ca să verificați SQL-ul. În CHECK-uri numele coloanelor sunt scrise de mână, în snake_case.
 - **Momentele** sunt `timestamp(3) with time zone`, la milisecundă, cât ține un `Date` din JS. Așa o valoare citită și scrisă înapoi rămâne identică.
-- **Migrările** sunt în `packages/db/migrations`: `0000_schema-initiala` e schema de mai jos, așa cum a fost verificată; `0001_limite-login-si-furnizori` adaugă tabelul `rate_limits` și coloanele `search_text` și `version` la `suppliers`; `0002_nume-unic-furnizori` adaugă `suppliers.name_key` (numele normalizat, `NOT NULL`) cu index unic. 0002 presupune că `suppliers` e gol (adevărat peste tot când a fost scrisă: baza nouă nu are încă date); pe o bază cu furnizori, coloana s-ar completa întâi cu `normalizeSearch(name)`. `0003_versiune-categorii-marci` adaugă `version` la `categories` și `brands`, iar `0004_versiune-conturi-setari` la `users` și `site_settings`, ca la celelalte tabele modificate din admin. La `users`, versiunea crește doar la schimbările din Echipa și Contul meu, nu la login. `0005_rulari-copiere` adaugă `legacy_copy_runs`, `0006_rol-admin-consistent` leagă rolul „admin” de `is_admin` (CHECK), iar `0007_registru-copiere` adaugă `legacy_copy_rows` (registrul copierii, mai jos). `drizzle.config.ts` refuză o bază numită `mateka` sau aceeași cu DATABASE_URL din `apps/site/.env`. Se fac cu `npm run db:generate` și se aplică cu `npm run db:migrate`.
+- **Migrările** sunt în `packages/db/migrations`: `0000_schema-initiala` e schema de mai jos, așa cum a fost verificată; `0001_limite-login-si-furnizori` adaugă tabelul `rate_limits` și coloanele `search_text` și `version` la `suppliers`; `0002_nume-unic-furnizori` adaugă `suppliers.name_key` (numele normalizat, `NOT NULL`) cu index unic. 0002 presupune că `suppliers` e gol (adevărat peste tot când a fost scrisă: baza nouă nu are încă date); pe o bază cu furnizori, coloana s-ar completa întâi cu `normalizeSearch(name)`. `0003_versiune-categorii-marci` adaugă `version` la `categories` și `brands`, iar `0004_versiune-conturi-setari` la `users` și `site_settings`, ca la celelalte tabele modificate din admin. La `users`, versiunea crește doar la schimbările din Echipa și Contul meu, nu la login. `0005_rulari-copiere` adaugă `legacy_copy_runs`, `0006_rol-admin-consistent` leagă rolul „admin” de `is_admin` (CHECK), iar `0007_registru-copiere` adaugă `legacy_copy_rows` (registrul copierii, mai jos). `drizzle.config.ts` refuză o bază numită `mateka` (baza veche a Payload, păstrată local). Se fac cu `npm run db:generate` și se aplică cu `npm run db:migrate`.
 - **Better Auth, versiunea 1.7.3 sau mai nouă** (fixat la 1.7.27). Versiunile 1.7.0–1.7.2 cereau o coloană `issuer` în `account`, iar 1.7.3 a scos-o. Tabelele au nume la plural (`user` e cuvânt rezervat în Postgres), deci adaptorul primește:
   ```ts
   drizzleAdapter(db, {
@@ -118,6 +118,8 @@ Schema e în `packages/db/src/schema/`, scrisă cu Drizzle 0.45. Aici e lista ta
 - **Banii sunt întregi, în bani** (`× 100`, rotunjit la ban), cu TVA, ca azi.
 
 ## Din Payload în baza nouă
+
+> Istoric: copierea s-a încheiat, iar scriptul a fost scos odată cu Payload, în valul 3 (e în git, la 17281ff). Secțiunile de mai jos, până la „Module noi”, rămân ca explicație pentru datele copiate.
 
 Numerele dintre paranteze sunt din baza locală (`mateka`). Cea de producție poate avea altele.
 

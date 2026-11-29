@@ -1,5 +1,6 @@
 /**
- * Copierea din Payload (apps/site/src/seed/copy-to-new-db.ts). Tabelele dispar odată cu Payload, după trecere.
+ * Registrul copierii din Payload. Scriptul (apps/site/src/seed/copy-to-new-db.ts) a fost scos în valul 3 și e în
+ * istoricul git, la 17281ff. Tabelele rămân ca istoric; se pot scoate cu o migrare separată.
  */
 import { pgTable, primaryKey, text } from 'drizzle-orm/pg-core'
 

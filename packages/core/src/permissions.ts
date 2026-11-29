@@ -1,7 +1,7 @@
 /**
- * Cine ce poate face în admin. Mutat din apps/site/src/access/permissions.ts (site-ul își păstrează
- * copia până se scoate Payload). Pe fiecare modul, un coleg poate să vadă, să adauge, să modifice sau
- * să șteargă. Administratorul poate tot, inclusiv echipa. Un cont oprit nu poate nimic.
+ * Cine ce poate face în admin. Mutat din adminul Payload al site-ului (scos în valul 3). Pe fiecare
+ * modul, un coleg poate să vadă, să adauge, să modifice sau să șteargă. Administratorul poate tot,
+ * inclusiv echipa. Un cont oprit nu poate nimic.
  *
  * Fără nimic de pe server: fișierul se folosește și în browser (meniul, butoanele).
  * Presetările de rol („Ce face în firmă” de pe ecranul Echipa) sunt definite doar aici.

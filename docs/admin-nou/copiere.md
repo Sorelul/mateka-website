@@ -1,4 +1,8 @@
-# Copierea datelor din Payload în baza nouă
+# Copierea datelor din Payload în baza nouă (istoric)
+
+> **Document istoric.** Copierea finală s-a făcut, iar Payload a fost scos din repo în valul 3, cu tot cu scriptul de copiere. Codul (`apps/site/src/seed/copy-to-new-db.ts`, `apps/site/src/seed/copy/`) și scriptul `copy:new-db` se găsesc în istoricul git, la commitul `17281ff`. Variabilele de mai jos (`NEW_DATABASE_URL`, `PAYLOAD_SECRET`, `SKIP_PROD_MIGRATIONS`) nu mai există. Site-ul și adminul citesc acum aceeași bază, din `DATABASE_URL`.
+>
+> Baza de pe server se umple acum din copia bazei locale (`pg_dump` local, `pg_restore` pe server), plus folderul `storage/`: vezi [deploy-plesk.md](../deploy-plesk.md), „Primul deploy”.
 
 Scriptul `npm run copy:new-db` (din `apps/site`) citește tot ce e în Payload și scrie în baza nouă (`mateka_app` pe server). Pozele și fișierele merg în `STORAGE_DIR`. Ce devine fiecare câmp e în [schema.md](schema.md), la „Din Payload în baza nouă”.
 

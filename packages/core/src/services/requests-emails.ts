@@ -1,6 +1,6 @@
 /**
  * Textele emailurilor cererilor (HTML pentru clienții de email + text simplu) și al ofertei pe WhatsApp,
- * mutate din apps/site/src/lib/quote-emails.ts și quote-offer.ts, cu aceleași cuvinte:
+ * mutate din site-ul cu Payload (quote-emails.ts și quote-offer.ts, scoase în valul 3), cu aceleași cuvinte:
  * - anunțul pentru depozit (cerere nouă de pe site), cu linkul spre cerere în admin;
  * - confirmarea pentru client: ce am primit, fără niciun preț (prețul de la „Cere ofertă” e intern);
  * - oferta (email și WhatsApp), din exact ce se păstrează în `quote_offer_sends`.

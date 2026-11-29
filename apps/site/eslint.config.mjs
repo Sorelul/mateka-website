@@ -31,10 +31,6 @@ const eslintConfig = [
       '.next-*/',
       // Fișierul de pornire pentru Passenger e CommonJS (require), intenționat.
       'server.cjs',
-      'src/payload-types.ts',
-      'src/payload-generated-schema.ts',
-      'src/app/(payload)/admin/importMap.js',
-      'src/migrations/',
     ],
   },
 ]

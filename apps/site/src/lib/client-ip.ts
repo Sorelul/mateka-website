@@ -7,8 +7,7 @@ import { headers } from 'next/headers'
 
 /**
  * Amprenta IP-ului care trimite cererea de ofertă, pentru limita de cereri pe IP (o aplică serviciul
- * cererilor, `submitSiteQuote` din @mateka/core). Aceeași regulă pentru IP ca înainte (când stătea în
- * src/lib/quote-limits.ts, cu Payload), dar cheia e QUOTE_IP_SECRET, nu PAYLOAD_SECRET.
+ * cererilor, `submitSiteQuote` din @mateka/core), cu cheia QUOTE_IP_SECRET, doar a site-ului.
  * IP-ul în clar nu se salvează.
  */
 

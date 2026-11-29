@@ -9,10 +9,10 @@ Ce scrie „de verificat pe server” n-a putut fi încercat de pe calculatorul 
 ## Ce trebuie să existe
 
 - Extensiile **Git** și **Node.js** în Plesk.
-- Node.js instalat din Plesk, cel puțin `22.23.5` pe ramura 22 sau `24.22.3` pe ramura 24 (cerința Payload). Versiunea exactă se vede cu `/opt/plesk/node/22/bin/node -v` (sau `/24/`). De verificat pe server.
-- Baza Postgres a Payload, cu `DATABASE_URL`-ul ei. Mai trebuie doar până la copierea finală a datelor (`docs/admin-nou/copiere.md`); după aceea Payload se scoate.
-- Baza nouă (local îi spunem `mateka_app`), cu utilizatorul ei. Din Plesk: **Databases** → **Add Database**. Din ea citesc și adminul, și site-ul (la site, prin `NEW_DATABASE_URL`). Nu se folosește baza Payload.
-- **Înainte de primul build al site-ului**, baza nouă trebuie să fie migrată și umplută (copierea din Payload). Site-ul își pregătește paginile din ea la build: pe o bază goală, build-ul iese cu un catalog gol, care rămâne până la următorul anunț de la admin sau cel mult 5 minute.
+- Node.js instalat din Plesk: pe ramura 22, cel puțin `22.13.0`; altfel 24 sau mai nou (`engines` din `package.json`; cerința vine din dependențe: `sanitize-html` cere 22.12, uneltele de lint 22.13, iar Vitest și jsdom nu merg pe 23). Cel mai bine, ultima versiune de pe ramură. Versiunea exactă se vede cu `/opt/plesk/node/22/bin/node -v` (sau `/24/`). De verificat pe server.
+- O bază Postgres (local îi spunem `mateka_app`), cu utilizatorul ei. Din Plesk: **Databases** → **Add Database**. Din ea citesc și scriu și site-ul, și adminul, amândouă prin `DATABASE_URL`. Utilizatorul trebuie să poată crea tabele și scheme în ea (migrările fac schema `drizzle`); de obicei Plesk îl face proprietarul bazei. De verificat pe server.
+- Postgres pe server cel puțin 17, ca baza locală (copia ei se pune pe server cu `pg_restore`, vezi „Primul deploy”). Versiunile se văd cu `psql --version`, `pg_restore --version` și, în bază, `SELECT version();`. De verificat pe server; dacă e mai veche, copia se face altfel (text SQL, vezi „Dacă Postgres-ul serverului e mai vechi de 17” la „Primul deploy”).
+- **Înainte de primul build al site-ului**, baza trebuie umplută cu copia bazei locale și folderul de fișiere (`STORAGE_DIR`) cu fișierele locale (pașii sunt la „Primul deploy”). Site-ul își pregătește paginile din bază la build: pe o bază goală, build-ul iese cu un catalog gol, care rămâne până la următorul anunț de la admin sau cel mult 5 minute.
 - Utilizatorul de sistem al abonamentului are acces la shell (`/bin/bash`, nu „chrooted”), ca acțiunile de deploy să vadă `/opt/plesk/node`. De verificat pe server.
 
 ## 1. Subdomeniul `admin.`
@@ -27,13 +27,14 @@ Pe domeniul principal: **Git** → **Add Repository**.
 - **Deployment path:** un folder în afara `httpdocs`, de exemplu `mateka` (adică `/var/www/vhosts/<domeniu>/mateka`).
 - **Deployment mode:** manual la început; automat după ce proba merge.
 
-Fișierele care nu sunt în git (`node_modules`, build-urile, `.env` de la rădăcină, `apps/site/.env`, `apps/site/media`, `apps/site/uploads`) rămân pe loc la fiecare deploy. De verificat pe server, la primul deploy după ce ai încărcat o poză.
+Fișierele care nu sunt în git (`node_modules`, build-urile, `.env` de la rădăcină, `apps/site/.env`) rămân pe loc la fiecare deploy. De verificat pe server, la al doilea deploy. Pozele și fișierele de la clienți nu stau în copia repo-ului, ci în `STORAGE_DIR`.
 
 ## 3. Acțiunile de după deploy
 
 În setările repo-ului: **Enable additional deployment actions**, cu:
 
 ```bash
+set -e
 export PATH=/opt/plesk/node/22/bin:$PATH
 npm ci --include=dev
 npm run db:migrate
@@ -43,40 +44,25 @@ mkdir -p apps/site/tmp apps/admin/tmp
 touch apps/site/tmp/restart.txt apps/admin/tmp/restart.txt
 ```
 
-- Prima linie pune Node-ul din Plesk înaintea celui de sistem. Verifică numele folderului (`ls /opt/plesk/node/`) și folosește aceeași ramură (22 sau 24) ca în extensia Node.js.
-- `npm ci` rulează o singură dată, de la rădăcină, pentru toate aplicațiile. `--include=dev` e necesar: build-ul are nevoie de TypeScript și Tailwind.
-- `npm run db:migrate` aplică migrările bazei noi a adminului (`packages/db/migrations`, cu drizzle-kit). Rulează doar aici, explicit, niciodată la pornirea aplicației. Are nevoie de `DATABASE_URL`, din `.env`-ul de la rădăcină (mai jos).
+- `set -e` oprește totul la prima comandă care dă eroare: aplicațiile se repornesc (`touch …/restart.txt`) doar dacă migrările și ambele build-uri au mers. De verificat pe server cum rulează Plesk blocul: dacă fiecare linie merge separat, `set -e` nu ajută, iar comenzile se leagă într-una singură, cu `&&` între ele.
+- A doua linie pune Node-ul din Plesk înaintea celui de sistem. Verifică numele folderului (`ls /opt/plesk/node/`) și folosește aceeași ramură (22 sau 24) ca în extensia Node.js.
+- `npm ci` rulează o singură dată, de la rădăcină, pentru toate aplicațiile. `--include=dev` e necesar: build-ul are nevoie de TypeScript și Tailwind. `npm ci` șterge și pune din nou `node_modules` sub aplicațiile care rulează, deci câteva minute, cât ține deploy-ul, site-ul și adminul pot da erori: deploy-urile se fac în afara programului.
+- `npm run db:migrate` aplică migrările bazei, comună pentru site și admin (`packages/db/migrations`, cu drizzle-kit). Rulează doar aici, explicit, niciodată la pornirea aplicației. Are nevoie de `DATABASE_URL`, din `.env`-ul de la rădăcină (mai jos).
 - `touch .../tmp/restart.txt` îi spune lui Passenger să repornească aplicația la următoarea cerere.
 - Comenzile ar trebui să ruleze din folderul de deploy (`mateka`). De verificat pe server: dacă `npm ci` nu găsește `package.json`, adaugă la început `cd /var/www/vhosts/<domeniu>/mateka`.
 
-### `.env` la rădăcină, pentru `npm run db:migrate` și admin
+### Cele două fișiere `.env` de pe server
 
-Variabilele din extensia Node.js nu ajung în shell-ul acțiunilor de deploy (vezi mai jos), deci `npm run db:migrate` nu le vede. O singură dată, din File Manager sau SSH:
+Variabilele puse în extensia Node.js ajung la aplicația pornită, dar, după știința noastră, **nu** și în shell-ul acțiunilor de deploy, în SSH sau în sarcinile programate. De verificat pe server. De aceea pe server stau, o dată pentru totdeauna, două fișiere `.env`, cu **aceleași valori ca în extensie**. Se fac înainte de primul deploy (secțiunea 5), din File Manager sau SSH:
 
-- creează `mateka/.env` (la rădăcina copiei, lângă `package.json`), după modelul din `.env.example`, cu cel puțin `DATABASE_URL` (baza nouă). Poți pune acolo toate variabilele adminului: `next.config.ts` al adminului îl citește și el;
-- pune-i drepturi `600` (`chmod 600 mateka/.env`): îl citește doar utilizatorul abonamentului;
-- nu e în git, deci deploy-ul nu îl atinge.
-
-La pornire, valorile din extensie au prioritate față de cele din `.env`.
-
-### Variabilele site-ului la build
-
-Build-ul site-ului are nevoie de variabile:
-- `NEW_DATABASE_URL`: paginile (prima pagină, catalogul, contactul, sitemap-ul) se pregătesc din baza nouă la build. Fără ea, build-ul se oprește;
-- `DATABASE_URL` și `PAYLOAD_SECRET`, cât timp Payload e încă în site (rulează migrările lui care lipsesc);
-- `NEXT_PUBLIC_*`, care intră în cod la build.
-
-Variabilele puse în extensia Node.js ajung la aplicația pornită, dar, după știința noastră, **nu** și în shell-ul acțiunilor de deploy. De verificat pe server. Dacă build-ul se plânge că lipsește `NEW_DATABASE_URL`, `DATABASE_URL` sau `PAYLOAD_SECRET`:
-
-- creează o dată, din File Manager sau SSH, fișierul `mateka/apps/site/.env`, cu aceleași valori ca în extensie (model: `apps/site/.env.example`);
-- pune-i drepturi `600` (îl citește doar utilizatorul abonamentului);
-- nu e în git, deci deploy-ul nu îl atinge.
+- **`mateka/.env`** (la rădăcina copiei, lângă `package.json`; model: `.env.example`): **toate** variabilele adminului, nu doar `DATABASE_URL`. Îl citesc `npm run db:migrate`, build-ul adminului (`next.config.ts` al lui), sarcina programată `npm run outbox:drain` (emailurile: `RESEND_API_KEY`, `EMAIL_FROM_*`, `STORAGE_DIR`, `SITE_REVALIDATE_URL`, `REVALIDATE_SECRET`) și `npm run admin:create` (`BETTER_AUTH_URL`, `BETTER_AUTH_SECRET`).
+- **`mateka/apps/site/.env`** (model: `apps/site/.env.example`): **toate** variabilele site-ului. Build-ul site-ului nu citește `.env`-ul de la rădăcină și nici extensia. La build are nevoie de `DATABASE_URL` (paginile se pregătesc din bază; fără ea, build-ul se oprește) și de toate `NEXT_PUBLIC_*`, care intră în cod la build. Fără `NEXT_PUBLIC_SERVER_URL`, în sitemap, `robots.txt`, linkurile canonice, imaginile de share și datele structurate rămâne `http://localhost:3000`, până la următorul build.
+- Amândouă cu drepturi `600` (`chmod 600 mateka/.env mateka/apps/site/.env`): le citește doar utilizatorul abonamentului.
+- Nu sunt în git, deci deploy-ul nu le atinge. Când schimbi o valoare în extensie, o schimbi și aici.
 
 La pornire, valorile din extensie au prioritate față de cele din `.env`.
 
-**`SKIP_PROD_MIGRATIONS` nu se pune niciodată pe server**, nici în extensie, nici în `.env`. Pe server, migrările Payload trebuie să ruleze.
-
-Build-ul site-ului cere până la 4 GB de memorie (`--max-old-space-size=4096`). Dacă serverul are mai puțin, build-ul se oprește cu „Killed” sau „heap out of memory”. De verificat pe server.
+Build-ul site-ului merge cu memoria implicită a Node (local trece și cu 1 GB). Dacă totuși se oprește cu „Killed” sau „heap out of memory”, serverul are prea puțină memorie liberă. De verificat pe server.
 
 ## 4. Extensia Node.js, pentru fiecare domeniu
 
@@ -91,12 +77,11 @@ Pe domeniul principal (site-ul):
 | Application root | `/mateka/apps/site` |
 | Application startup file | `server.cjs` |
 
-**Custom environment variables** (ce înseamnă fiecare scrie în `apps/site/.env.example`; fără `SKIP_PROD_MIGRATIONS`):
+**Custom environment variables** (ce înseamnă fiecare scrie în `apps/site/.env.example`):
 
 | Variabilă | Valoare |
 |---|---|
-| `NEW_DATABASE_URL` | baza nouă, aceeași ca `DATABASE_URL` de la admin |
-| `DATABASE_URL`, `PAYLOAD_SECRET` | baza și cheia Payload, doar până la scoaterea Payload |
+| `DATABASE_URL` | baza, aceeași ca `DATABASE_URL` de la admin |
 | `STORAGE_DIR` | același folder ca la admin. Fără el, pozele de pe site nu se văd (în log apare eroarea) |
 | `REVALIDATE_SECRET` | același secret ca la admin. Fără el, site-ul refuză anunțurile de la admin |
 | `QUOTE_IP_SECRET` | un șir aleator, doar al site-ului, pentru limita de cereri pe IP din formular. Fără el, limita merge doar până la repornirea aplicației și în log apare o eroare la fiecare cerere |
@@ -126,7 +111,7 @@ Pe `admin.<domeniu>`:
 
 | Variabilă | Valoare |
 |---|---|
-| `DATABASE_URL` | baza nouă (nu cea a Payload) |
+| `DATABASE_URL` | baza, aceeași ca la site |
 | `BETTER_AUTH_SECRET` | un șir aleator de cel puțin 32 de caractere, doar al adminului: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`. Lipsă sau mai scurt, adminul nu pornește |
 | `BETTER_AUTH_URL` | `https://admin.<domeniu>`, exact cum apare în browser. Pe https, cookie-urile de login sunt `Secure`; pe http adminul nu pornește |
 | `STORAGE_DIR` | `/var/www/vhosts/<domeniu>/storage` (cale absolută, în afara copiei repo-ului; folderul se creează o dată, cu proprietarul abonamentului) |
@@ -162,27 +147,166 @@ Pentru ambele:
 
 - **Nu apăsa „NPM install” din extensie.** Ar instala separat în `apps/site` sau `apps/admin`. Dependențele se instalează doar de la rădăcină, cu `npm ci`, din acțiunile de deploy.
 - `server.cjs` e un server Next mic, pentru că Passenger pornește un fișier și nu poate da argumente la `next start`. Portul îl alege Passenger.
-- Pozele și fișierele de la clienți stau în `STORAGE_DIR` și intră în backup împreună cu baza nouă. Folderele `apps/site/media` și `apps/site/uploads` sunt ale Payload: rămân doar până la copierea finală.
+- Pozele și fișierele de la clienți stau în `STORAGE_DIR` și intră în backup împreună cu baza.
 
 ### Emailurile care n-au plecat pe loc (sarcină programată)
 
 Emailurile pentru o cerere nouă (anunțul pentru depozit, confirmarea pentru client) și anunțurile către site trec prin coada `outbox`. Pleacă imediat, iar ce nu merge (Resend nu răspunde, lipsește cheia) se reîncearcă de aici. O dată, pe domeniul principal: **Scheduled Tasks** → **Add Task** → **Run a command**, la fiecare 5 minute (`*/5 * * * *`):
 
 ```bash
-cd /var/www/vhosts/<domeniu>/mateka && PATH=/opt/plesk/node/22/bin:$PATH npm run outbox:drain
+cd /var/www/vhosts/<domeniu>/mateka && NODE_ENV=production PATH=/opt/plesk/node/22/bin:$PATH npm run outbox:drain
 ```
+
+`NODE_ENV=production` e obligatoriu în comandă: fără el, dacă lipsește cheia Resend, scriptul scrie în ieșirea sarcinii tot textul emailurilor (nume, telefoane, liste). Cu el, scrie doar destinatarul, subiectul și un avertisment. Nu-l pune în `.env`: fișierul îl citește și adminul, la build și la `next dev`.
 
 Sarcina citește `mateka/.env` de la rădăcină (nu vede variabilele din extensie), deci acolo trebuie să fie și `RESEND_API_KEY`, `EMAIL_FROM_*`, `STORAGE_DIR` (pentru poza atașată), `SITE_REVALIDATE_URL` și `REVALIDATE_SECRET`. Două rulări în același timp nu trimit nimic de două ori. Scrie la fiecare rulare câte a trimis; „Așteaptă cheia Resend” înseamnă că lipsește `RESEND_API_KEY`.
 
 ## 5. Primul deploy
 
+Ordinea contează: **întâi baza și fișierele, apoi cele două `.env`, apoi primul „Deploy now”.** Acțiunile de deploy rulează `npm run db:migrate`, care pe o bază goală face tabelele, goale; peste ele copia nu se mai poate pune (vezi „Dacă deploy-ul a rulat deja”, mai jos).
+
+### Baza și fișierele (o singură dată, înainte de primul deploy)
+
+Pe server ajung exact datele de pe calculatorul local: baza `mateka_app` (catalogul, datele de pe site, clienții, conturile colegilor și istoricul) și folderul `storage/` de la rădăcina repo-ului (pozele și fișierele clienților). Baza se copiază cu `pg_dump -Fc` și se pune pe server cu `pg_restore --no-owner`.
+
+Ambele fișiere au date de clienți (nume, telefoane), iar copia bazei are și conturile colegilor. Local stau doar în `backup/` (e în `.gitignore`); pe server, doar în folderul abonamentului, nu în `httpdocs`, cu drepturi `600`, și se șterg după verificare.
+
+**Pe calculatorul local**, din rădăcina repo-ului, cu Postgres-ul din Docker pornit (`npm run db:up`). Comenzile sunt pentru PowerShell. În Git Bash, rulează întâi `export MSYS_NO_PATHCONV=1`: altfel Git Bash transformă căile care încep cu `/` (de exemplu `/tmp/mateka_app.dump`) în căi Windows.
+
+1. Baza locală e la zi și nu are nimic de test. Tot ce e în ea ajunge pe server:
+
+   ```bash
+   npm run db:migrate
+   docker compose exec -T postgres psql -U mateka -d mateka_app -c "SELECT email, is_admin, active FROM users ORDER BY email;"
+   docker compose exec -T postgres psql -U mateka -d mateka_app -c "SELECT (SELECT count(*) FROM accounts WHERE password IS NOT NULL) AS conturi_cu_parola, (SELECT count(*) FROM customers) AS clienti, (SELECT count(*) FROM sessions) AS sesiuni, (SELECT count(*) FROM verifications) AS linkuri_parola;"
+   docker compose exec -T postgres psql -U mateka -d mateka_app -c "SELECT (SELECT count(*) FROM products) AS produse, (SELECT count(*) FROM categories) AS categorii, (SELECT count(*) FROM files) AS fisiere, (SELECT count(*) FROM quote_requests) AS cereri, (SELECT count(*) FROM outbox WHERE done_at IS NULL) AS emailuri_netrimise, (SELECT count(*) FROM drizzle.__drizzle_migrations) AS migrari;"
+   ```
+
+   **Oprește-te dacă ceva nu e cum te aștepți**:
+   - în `users` sunt doar colegii reali: niciun cont de test, nicio adresă `@example.com` sau făcută la încercări;
+   - `conturi_cu_parola`: conturile copiate din Payload n-au parolă, deci orice cont numărat aici e făcut local, iar parola lui (criptată) ar ajunge pe server. Un astfel de cont se șterge din adminul local (Echipa) sau primește întâi o parolă nouă, puternică;
+   - `clienti` și `cereri`: doar clienți și cereri reale, niciunul de test (se văd în adminul local, la Clienți și Cereri);
+   - `emailuri_netrimise` trebuie să fie 0: pe server, sarcina programată (`outbox:drain`) le-ar trimite.
+
+   Notează numerele de produse, categorii, fișiere, cereri și migrări: le compari pe server.
+
+2. Golește ce nu trebuie să ajungă pe server: sesiunile de login, linkurile de parolă și limitele de încercări. Nimic de acolo nu trebuie păstrat (te scoate doar din adminul local):
+
+   ```bash
+   docker compose exec -T postgres psql -U mateka -d mateka_app -c "TRUNCATE sessions, verifications, rate_limits;"
+   ```
+
+3. Copia bazei. Se face în containerul Postgres și se scoate de acolo ca fișier (o redirecționare `>` din PowerShell ar strica fișierul, care e binar):
+
+   ```bash
+   New-Item -ItemType Directory -Force backup | Out-Null      # în Git Bash: mkdir -p backup
+   docker compose exec -T postgres pg_dump -U mateka -d mateka_app -Fc -f /tmp/mateka_app.dump
+   docker compose exec -T postgres sh -c "pg_restore --list /tmp/mateka_app.dump > /dev/null && echo Copia se poate citi."
+   docker compose cp postgres:/tmp/mateka_app.dump backup/mateka_app.dump
+   docker compose exec -T postgres rm /tmp/mateka_app.dump
+   ```
+
+4. Fișierele, într-o arhivă (`tar` există și în Windows 10/11):
+
+   ```bash
+   tar -czf backup/storage.tgz storage
+   ```
+
+   Numărul fișierelor, pentru comparat pe server: `(Get-ChildItem storage -Recurse -File).Count` în PowerShell sau `find storage -type f | wc -l` în Git Bash.
+
+5. Urcă `backup/mateka_app.dump` și `backup/storage.tgz` pe server, în folderul abonamentului (`/var/www/vhosts/<domeniu>/`): cu File Manager din Plesk sau cu `scp`.
+
+**Pe server**, din SSH, ca utilizatorul abonamentului (nu ca root, ca fișierele să fie ale lui):
+
+6. Imediat după urcare, doar utilizatorul abonamentului le poate citi:
+
+   ```bash
+   cd /var/www/vhosts/<domeniu>
+   chmod 600 mateka_app.dump storage.tgz
+   ```
+
+7. Baza din Plesk (**Databases** → **Add Database**) trebuie să fie goală, deci încă fără niciun deploy. Pune copia în ea, cu gazda, utilizatorul și numele bazei din `DATABASE_URL`. Comanda cere parola utilizatorului bazei:
+
+   ```bash
+   pg_restore --version
+   pg_restore --no-owner --no-privileges --single-transaction -h localhost -U <utilizator_baza> -d <nume_baza> mateka_app.dump
+   ```
+
+   - `pg_restore --version` trebuie să arate cel puțin 17 (copia e făcută cu Postgres 17). Dacă `pg_restore` nu e găsit sau e mai vechi, caută-l în `/usr/lib/postgresql/*/bin/` sau `/usr/pgsql-*/bin/`. Dacă Postgres-ul serverului e mai vechi de 17, vezi mai jos. De verificat pe server.
+   - `--no-owner` și `--no-privileges`: tabelele devin ale utilizatorului de pe server. Local totul e al lui `mateka`, care pe server nu există.
+   - `--single-transaction`: la prima eroare nu rămâne nimic scris. Baza rămâne goală și poți relua după ce rezolvi problema.
+
+8. Verifică numerele, aceleași ca la pasul 1:
+
+   ```bash
+   psql -h localhost -U <utilizator_baza> -d <nume_baza> -c "SELECT (SELECT count(*) FROM products) AS produse, (SELECT count(*) FROM categories) AS categorii, (SELECT count(*) FROM files) AS fisiere, (SELECT count(*) FROM quote_requests) AS cereri, (SELECT count(*) FROM outbox WHERE done_at IS NULL) AS emailuri_netrimise, (SELECT count(*) FROM drizzle.__drizzle_migrations) AS migrari;"
+   ```
+
+9. Fișierele, în `STORAGE_DIR` (aici `/var/www/vhosts/<domeniu>/storage`, aceeași cale ca în extensia Node.js la ambele domenii):
+
+   ```bash
+   cd /var/www/vhosts/<domeniu>
+   ls -A storage                   # nu trebuie să existe încă sau trebuie să fie gol
+   tar -xzf storage.tgz            # face storage/public și storage/private
+   find storage -type d -exec chmod 750 {} +
+   find storage -type f -exec chmod 640 {} +
+   find storage -type f | wc -l    # același număr ca local
+   ```
+
+10. Migrările: `npm run db:migrate` îl rulează primul deploy, din acțiunile de deploy (mai jos). Pe copia pusă acum nu are nimic de făcut, pentru că ea are deja tabelul cu migrările aplicate (`migrari` de la pasul 8). În logul de deploy, pasul lui trebuie să se termine fără erori.
+
+11. După ce site-ul merge (mai jos): `rm mateka_app.dump storage.tgz` din `/var/www/vhosts/<domeniu>`. Copiile rămân local, în `backup/`.
+
+**Dacă deploy-ul a rulat deja** pe baza goală, `pg_restore` se oprește cu „already exists” și, datorită `--single-transaction`, nu scrie nimic. Verifică întâi că baza e într-adevăr goală (`SELECT count(*) FROM products;` și `SELECT count(*) FROM quote_requests;` dau 0). Apoi șterge baza din Plesk, fă-o din nou cu același nume și același utilizator și reia de la pasul 7. Dacă nu sunt 0, oprește-te și întreabă.
+
+**Dacă Postgres-ul serverului e mai vechi de 17**, copia binară nu merge. Se face o copie text (SQL), din care se scot rândurile pe care un Postgres mai vechi nu le știe (`SET transaction_timeout`, plus `\restrict` și `\unrestrict`, puse de `pg_dump` 17 nou). Pasul 3, local, devine:
+
+```bash
+New-Item -ItemType Directory -Force backup | Out-Null
+docker compose exec -T postgres pg_dump -U mateka -d mateka_app -Fp --no-owner --no-privileges -f /tmp/mateka_app.sql
+docker compose cp postgres:/tmp/mateka_app.sql backup/mateka_app.sql
+docker compose exec -T postgres rm /tmp/mateka_app.sql
+```
+
+Pașii 6 și 7, pe server, devin:
+
+```bash
+cd /var/www/vhosts/<domeniu>
+chmod 600 mateka_app.sql storage.tgz
+sed -i -e '/^SET transaction_timeout/d' -e '/^\\restrict /d' -e '/^\\unrestrict /d' mateka_app.sql
+psql -v ON_ERROR_STOP=1 --single-transaction -h localhost -U <utilizator_baza> -d <nume_baza> -f mateka_app.sql
+```
+
+La prima eroare, `psql` se oprește și nu rămâne nimic scris. De verificat pe server; restul pașilor rămân la fel (la pasul 11 se șterge `mateka_app.sql`).
+
+### Fișierele `.env` (o singură dată, înainte de primul deploy)
+
+Din SSH, ca utilizatorul abonamentului. Ce pui în ele e la „Cele două fișiere `.env` de pe server” (secțiunea 3): aceleași valori ca în extensia Node.js.
+
+1. Dacă folderul de deploy nu există încă (Plesk îl face la primul deploy), fă-l: `mkdir -p /var/www/vhosts/<domeniu>/mateka/apps/site`. De verificat pe server că primul deploy merge apoi peste el fără probleme.
+2. `mateka/.env`: **toate** variabilele adminului (`DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `STORAGE_DIR`, `RESEND_API_KEY`, `EMAIL_FROM_*`, `SITE_URL`, `SITE_REVALIDATE_URL`, `REVALIDATE_SECRET`, `CLIENT_IP_HEADER`, `TRUSTED_PROXIES`).
+3. `mateka/apps/site/.env`: **toate** variabilele site-ului, cel puțin `DATABASE_URL` și toate `NEXT_PUBLIC_*` (`NEXT_PUBLIC_SERVER_URL=https://<domeniu>`, plus GA și Clarity, dacă sunt folosite), apoi `STORAGE_DIR`, `REVALIDATE_SECRET`, `QUOTE_IP_SECRET`, `ADMIN_URL`, `RESEND_API_KEY`, `EMAIL_FROM_*`, `CLIENT_IP_HEADER`.
+4. `chmod 600 mateka/.env mateka/apps/site/.env`.
+
+### Deploy-ul
+
 1. Git → **Deploy now**. Urmărește logul până la capăt: `npm ci`, migrările și cele două build-uri trebuie să se termine fără `ERR!`.
 2. În extensia Node.js, pe fiecare domeniu: **Restart App**.
-3. Deschide site-ul și `admin.<domeniu>` (trebuie să apară pagina „Intră în cont”).
+3. Deschide site-ul (catalogul trebuie să aibă produsele și pozele) și `admin.<domeniu>` (trebuie să apară pagina „Intră în cont”).
+4. Adresa site-ului a intrat corect în build:
+
+   ```bash
+   curl -s https://<domeniu>/sitemap.xml | grep -c localhost
+   ```
+
+   Trebuie să scrie `0`. Altfel, `NEXT_PUBLIC_SERVER_URL` lipsea din `mateka/apps/site/.env` la build: pune-l și fă încă un deploy.
 
 ### Primul administrator
 
-Adminul nu are înregistrare publică. Primul cont se face din SSH, din folderul de deploy:
+Adminul nu are înregistrare publică. Copia bazei are deja conturile colegilor. Cele copiate din Payload sunt active, dar fără parolă (parolele din Payload nu se puteau copia); un cont făcut local, cu parolă, a fost șters sau și-a schimbat parola înainte de copie (pasul 1). Ca să intri:
+
+- **cu Resend** (`RESEND_API_KEY` pus la admin): pe `admin.<domeniu>`, „Am uitat parola”, cu emailul contului; linkul vine pe email;
+- **fără Resend:** fă un administrator nou din SSH, din folderul de deploy, cu un email care nu e deja în bază (pentru un email care există, comanda refuză și spune de ce):
 
 ```bash
 cd /var/www/vhosts/<domeniu>/mateka
@@ -190,7 +314,9 @@ export PATH=/opt/plesk/node/22/bin:$PATH
 npm run admin:create -- --email nume@exemplu.ro --name "Nume"
 ```
 
-Comanda citește `mateka/.env` (are nevoie și de `BETTER_AUTH_URL` și `BETTER_AUTH_SECRET`, aceleași ca în extensie), face contul (activ, administrator, fără parolă) și scrie în terminal un link de unde omul își pune parola, bun 24 de ore și o singură dată. Cu `RESEND_API_KEY`, linkul pleacă și pe email. Ceilalți colegi se adaugă apoi din admin, la Echipa. Linkul nu se scrie niciodată în logul aplicației.
+Comanda citește `mateka/.env` (are nevoie și de `BETTER_AUTH_URL` și `BETTER_AUTH_SECRET`, aceleași ca în extensie), face contul (activ, administrator, fără parolă) și scrie în terminal un link de unde omul își pune parola, bun 24 de ore și o singură dată. Cu `RESEND_API_KEY`, linkul pleacă și pe email. Linkul nu se scrie niciodată în logul aplicației.
+
+Apoi, din admin, la Echipa: conturile copiate primesc „Trimite-i link să-și pună parola” (fără Resend, linkul apare pe ecran și i-l dai omului), iar colegii noi se adaugă tot de acolo.
 
 La deploy-urile următoare repornirea se face singură (`tmp/restart.txt`).
 
@@ -200,16 +326,16 @@ Se face întâi pe subdomenii de test, nu pe site-ul live. De exemplu:
 
 - `staging.<domeniu>` pentru site și `admin-staging.<domeniu>` pentru admin, ambele în același abonament;
 - un folder de deploy separat (`mateka-staging`);
-- o bază Postgres separată, nu cea live. La prima pornire, Payload creează singur tabelele. Datele se aduc după aceea, ca în `apps/site/README.md`.
+- o bază Postgres separată și un `STORAGE_DIR` separat, nu cele live, umplute ca la „Primul deploy” (copia bazei locale și arhiva `storage/`).
 
 Lista de verificat:
 
 - [ ] Logul de deploy se termină fără erori (`npm ci`, build-ul site-ului, build-ul adminului).
 - [ ] `https://staging.<domeniu>/` se deschide, iar `/catalog` și o pagină de produs merg.
-- [ ] `https://staging.<domeniu>/admin` arată login-ul Payload și te poți loga.
-- [ ] O poză încărcată din adminul Payload apare pe site. După încă un deploy, poza e tot acolo.
+- [ ] `https://staging.<domeniu>/admin` dă pagina 404 a site-ului: adminul e doar pe subdomeniul lui.
+- [ ] O poză pusă la un produs din adminul de pe `admin-staging.<domeniu>` apare pe site. După încă un deploy, poza e tot acolo.
 - [ ] `https://admin-staging.<domeniu>/` trimite la „Intră în cont”, iar `/robots.txt` are `Disallow: /`.
-- [ ] `npm run admin:create` dă un link; după ce pui parola, intri și vezi Acasă și Furnizori.
+- [ ] `npm run admin:create` dă un link; după ce pui parola, intri și vezi Acasă și meniul.
 - [ ] În logul aplicației nu apare `could not determine a client IP`, iar `rate_limits` are IP-ul tău real (vezi „IP-ul vizitatorului”).
 - [ ] Un al doilea deploy (fără nicio schimbare) repornește ambele aplicații și paginile merg în continuare.
 

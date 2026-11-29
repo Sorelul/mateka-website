@@ -1,21 +1,30 @@
 import 'server-only'
 
-import { createDb, type Db } from '@mateka/db'
+import { getDb, type Db } from '@mateka/db'
+
+/** Baza veche a Payload, păstrată doar local. Site-ul nu o citește niciodată. */
+const OLD_PAYLOAD_DATABASE = 'mateka'
+
+/** Numele bazei din adresă, fără `/` la capete și decodat („postgres://…/mateka_app” → „mateka_app”). */
+export const databaseNameOf = (url: string): string => decodeURIComponent(new URL(url).pathname).replace(/^\/+|\/+$/g, '')
+
+/** Adresa arată spre baza veche a Payload (de exemplu dintr-un apps/site/.env rămas de dinainte). */
+export const isOldPayloadDatabase = (url: string): boolean => databaseNameOf(url) === OLD_PAYLOAD_DATABASE
 
 /**
- * Baza nouă, din NEW_DATABASE_URL (ARHITECTURA.md, „Etapa 2, valul 2”). Aici nu se cheamă `getDb()`:
- * în site, DATABASE_URL e încă baza Payload, până la scoaterea lui (atunci variabila se redenumește).
- * Un singur Pool pe proces; în `next dev` modulele se reîncarcă, deci îl ținem pe globalThis, sub o
- * cheie a site-ului (nu cea a lui `getDb`).
+ * Baza de date a site-ului: aceeași cu a adminului, din DATABASE_URL (vezi apps/site/.env.example).
+ * `getDb()` ține un singur Pool pe proces, pe globalThis (în `next dev` modulele se reîncarcă).
+ * Refuză baza veche a Payload, ca un `.env` rămas de dinainte să nu facă site-ul să citească din ea.
  */
-const globalForSite = globalThis as typeof globalThis & { __matekaSiteDb?: Db }
-
 export const siteDb = (): Db => {
-  if (globalForSite.__matekaSiteDb) return globalForSite.__matekaSiteDb
-  const url = process.env.NEW_DATABASE_URL
-  if (!url) throw new Error('Lipsește NEW_DATABASE_URL: adresa bazei noi (vezi apps/site/.env.example).')
-  globalForSite.__matekaSiteDb = createDb(url)
-  return globalForSite.__matekaSiteDb
+  const url = process.env.DATABASE_URL
+  if (url && isOldPayloadDatabase(url)) {
+    throw new Error(
+      'DATABASE_URL arată spre baza veche a Payload (mateka). Pune în DATABASE_URL baza nouă, aceeași cu a ' +
+        'adminului (local: mateka_app), în apps/site/.env sau în mediu.',
+    )
+  }
+  return getDb()
 }
 
 /**

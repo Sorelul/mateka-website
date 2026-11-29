@@ -45,7 +45,7 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# Imaginile încărcate din admin (publice) și fișierele de la clienți (private)
+# Folderele vechi ale Payload (poze și fișiere de la clienți), păstrate doar local; fișierele sunt acum în STORAGE_DIR
 /apps/site/media
 /apps/site/uploads
 
@@ -57,3 +57,6 @@ playwright/.cache/
 
 # Fișierele adminului nou, local (STORAGE_DIR); pe server stau în afara copiei repo-ului
 /storage/
+
+# Copii de siguranță locale (baze de date, fișiere)
+/backup/

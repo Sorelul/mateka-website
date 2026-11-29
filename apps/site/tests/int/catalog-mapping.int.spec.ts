@@ -1,7 +1,7 @@
 /**
  * Din ce citește site-ul din baza nouă în ce primește browserul: prețul doar la „Preț afișat”,
  * „La comandă” fără zile, `alt || titlu`, textul de căutare (aceleași potriviri ca înainte),
- * adresele categoriilor și cheresteaua pe tipuri. Fără bază de date și fără Payload.
+ * adresele categoriilor și cheresteaua pe tipuri. Fără bază de date.
  */
 import type { SiteCategory, SiteProductSummary } from '@mateka/core/site/catalog'
 import { describe, expect, it } from 'vitest'

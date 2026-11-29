@@ -1,4 +1,3 @@
-import { withPayload } from '@payloadcms/next/withPayload'
 import type { NextConfig } from 'next'
 import path from 'path'
 import { fileURLToPath } from 'url'
@@ -9,6 +8,8 @@ const dirname = path.dirname(__filename)
 const nextConfig: NextConfig = {
   // Fără AGENTS.md generat de `next dev`.
   agentRules: false,
+  // Fără antetul X-Powered-By (ca la admin).
+  poweredByHeader: false,
   // Un al doilea `next dev` (de exemplu un lucrător, pe alt port) își ține build-ul în folderul lui: NEXT_DIST_DIR=.next-<nume>.
   distDir: process.env.NEXT_DIST_DIR || '.next',
   // Pachetele comune (baza nouă, serviciile) sunt cod TypeScript fără build propriu.
@@ -34,7 +35,7 @@ const nextConfig: NextConfig = {
       {
         pathname: '/poze/**',
       },
-      // Adresele vechi (Payload) trimit cu 301 la /poze/<id>; mai pot apărea în listele de ofertă
+      // Adresele vechi (de pe vremea Payload) trimit cu 301 la /poze/<id>; mai pot apărea în listele de ofertă
       // salvate în browser, unde se afișează neoptimizate (QuoteForm).
       {
         pathname: '/api/media/file/**',
@@ -44,19 +45,10 @@ const nextConfig: NextConfig = {
       },
     ],
   },
-  webpack: (webpackConfig) => {
-    webpackConfig.resolve.extensionAlias = {
-      '.cjs': ['.cts', '.cjs'],
-      '.js': ['.ts', '.tsx', '.js', '.jsx'],
-      '.mjs': ['.mts', '.mjs'],
-    }
-
-    return webpackConfig
-  },
   turbopack: {
     // Rădăcina repo-ului: acolo e node_modules (npm workspaces).
     root: path.resolve(dirname, '../..'),
   },
 }
 
-export default withPayload(nextConfig, { devBundleServerPackages: false })
+export default nextConfig

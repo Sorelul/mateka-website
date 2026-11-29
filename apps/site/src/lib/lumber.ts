@@ -1,6 +1,7 @@
 /**
- * Cherestea: tipuri, formatare și calcul de volum.
- * Folosit atât în admin/server (validare, recalculare) cât și în client (lista de cherestea).
+ * Cherestea pe site: tipurile, etichetele și formatarea (2,5 × 15 cm, 0,300 m³, „20 de bucăți”).
+ * Doar afișare, folosită și în browser. Calculele (volumul rândului, rotunjirea, totalurile) au un singur
+ * loc: `@mateka/core/forms/requests-math`.
  */
 
 export const LUMBER_TYPES = [
@@ -28,13 +29,6 @@ export const formatSection = (thicknessCm: number, widthCm: number): string =>
   `${formatDecimal(thicknessCm)} × ${formatDecimal(widthCm)} cm`
 
 export const formatVolume = (volumeM3: number): string => `${volumeFormatter.format(volumeM3)} m³`
-
-/** Volumul unei bucăți, în m³. Dimensiunile vin în cm (secțiune) și m (lungime). */
-export const pieceVolumeM3 = (thicknessCm: number, widthCm: number, lengthM: number): number =>
-  (thicknessCm / 100) * (widthCm / 100) * lengthM
-
-/** Rotunjire la 4 zecimale, ca să nu salvăm erori de virgulă mobilă (0,30000000000000004). */
-export const roundVolume = (volumeM3: number): number => Math.round(volumeM3 * 10_000) / 10_000
 
 /**
  * „1 bucată”, „3 bucăți”, „20 de bucăți”: în română, de la 20 în sus (și la multipli de 100)

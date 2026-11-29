@@ -35,7 +35,7 @@ export const metadata: Metadata = {
   description:
     'Depozit de cherestea în Tulcea: scândură, riglă, șipcă și dulap la bucată, cu preț pe m³. Materiale de construcții și finisaje. Fă lista online și primești oferta.',
   openGraph: { ...baseOpenGraph, images: [DEFAULT_SHARE_IMAGE] },
-  // Același fișier și pentru admin (vezi payload.config.ts): o adresă fixă, fără hash.
+  // O adresă fixă, fără hash (public/favicon.svg).
   icons: {
     icon: [{ url: '/favicon.svg', type: 'image/svg+xml' }],
     apple: [{ url: '/apple-touch-icon.png', sizes: '180x180' }],

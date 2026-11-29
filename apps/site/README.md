@@ -1,10 +1,10 @@
 # Mateka Pro Distribution · site
 
-Site-ul depozitului de cherestea și materiale de construcții din Tulcea: catalog, lista de cherestea cu calcul de m³ și cereri de ofertă. Next.js 16 + Payload CMS 3 + Postgres.
+Site-ul depozitului de cherestea și materiale de construcții din Tulcea: catalog, lista de cherestea cu calcul de m³ și cereri de ofertă. Next.js 16 + Postgres, pe aceeași bază ca adminul (`apps/admin`), prin `@mateka/db` și `@mateka/core`. Datele (produse, poze, telefoane, program) se schimbă din admin.
 
 ## Cerințe
 
-- Node.js `^22.23.5`, `^24.22.3` sau `>=26.13.1` (cerința Payload 3.94)
+- Node.js `^22.13.0` sau `>=24` (din dependențe; `engines` în `package.json`)
 - Docker (pentru Postgres local)
 
 ## Pornire locală
@@ -12,15 +12,16 @@ Site-ul depozitului de cherestea și materiale de construcții din Tulcea: catal
 Site-ul e în `apps/site` dintr-un repo cu npm workspaces (vezi `README.md` de la rădăcină). `npm install` se rulează doar din rădăcină; comenzile de mai jos, din `apps/site` (sau din rădăcină cu `-w @mateka/site`).
 
 ```bash
-cp .env.example .env          # apoi completează PAYLOAD_SECRET
+cp .env.example .env          # apoi completează DATABASE_URL (local: mateka_app) și STORAGE_DIR
 npm install                   # din rădăcina repo-ului
 npm run db:up                 # Postgres 17 pe portul 5433
-npm run seed                  # categorii, branduri, cherestea, date de contact
-npm run import:old-site       # celelalte 113 produse + imagini de pe site-ul vechi (câteva minute)
-npm run dev                   # http://localhost:3000  ·  admin: /admin
+npm run db:migrate            # din rădăcina repo-ului: tabelele bazei (packages/db)
+npm run dev                   # http://localhost:3000
 ```
 
-Importul citește API-ul public al site-ului vechi. Se poate rula din nou: produsele care există deja se sar, ca să nu se piardă ce s-a schimbat în admin (`IMPORT_UPDATE=1` le rescrie, fără preț și mod de vânzare), iar imaginile nu se dublează. Pentru test: `IMPORT_DRY_RUN=1` (doar listează titlurile) sau `IMPORT_ONLY=slug-1,slug-2`.
+O bază nouă, doar migrată, e goală: site-ul pornește, dar fără produse. Datele vin dintr-o copie a bazei (`pg_restore`, ca în `docs/deploy-plesk.md`, „Primul deploy”), iar pozele din folderul `storage/` (`STORAGE_DIR`).
+
+Build și pornire de producție, local: `npm run build` și `npm start`, cu `DATABASE_URL` spre `mateka_app`. Baza veche a Payload (`mateka`), dacă o mai ai local, nu se folosește.
 
 ## Pagini
 
@@ -29,44 +30,37 @@ Importul citește API-ul public al site-ului vechi. Se poate rula din nou: produ
 | `/` | Prima pagină |
 | `/catalog` | Căutarea în tot catalogul (`?q=…`) și categoriile; antetul site-ului caută tot aici |
 | `/catalog/<categorie>`, `/catalog/<părinte>/<copil>` | Categoriile, cu căutare, subcategorii și filtre; aceleași adrese ca pe site-ul vechi. La cherestea: căutare după tip, grosime, lățime, lungime |
-| `/produs/<slug>` | Pagina de produs; slug-urile vechi rămân, cele 53 de cherestea vechi redirecționează spre cele 22 noi (`legacySlugs`) |
+| `/produs/<slug>` | Pagina de produs; slug-urile vechi rămân, cele 53 de cherestea vechi redirecționează spre cele 22 noi (`product_slug_redirects`) |
 | `/oferta` | Cererea de ofertă: cherestea pe dimensiuni + produse adăugate din catalog + poză cu lista |
 | `/contact`, `/sitemap.xml`, `/robots.txt` | |
+| `/poze/<id>` | Pozele publice, după `files.id`, din `STORAGE_DIR` |
+| `/api/media/file/<nume>` | Adresele vechi ale pozelor: trimit (301) la `/poze/<id>` |
+| `/api/revalidate` | Anunțul semnat al adminului după o schimbare |
 
-La prima intrare în `/admin` îți creezi contul. Primul cont e administrator; pe ceilalți îi adaugi tu (vezi „Utilizatori și drepturi”).
+Adminul nu mai e pe site: `/admin` dă pagina 404. Adminul e pe `admin.matekaprodistribution.ro` (`apps/admin`).
 
 ## Ce e unde
 
 | Cale | Ce face |
 |---|---|
-| `src/collections/` | Produse, categorii, branduri, furnizori, cereri de ofertă, atașamente, imagini, utilizatori |
-| `src/globals/SiteSettings.ts` | Telefoane, adresă, program, termene: editabile din admin, câmpurile goale nu apar pe site |
 | `src/app/(frontend)/` | Site-ul public (Tailwind + shadcn, direcția vizuală „Atelier”) |
-| `src/app/(frontend)/oferta/` | Cererea de ofertă: formularul și server action-ul subțire peste `submitSiteQuote` (`@mateka/core/services/requests-site`), care verifică, recalculează din bază și salvează cererea în baza nouă |
-| `src/lib/new-db.ts`, `src/lib/catalog.ts`, `src/lib/site.ts` | Citirile din baza nouă (`NEW_DATABASE_URL`, `@mateka/core/site/*`), în cache-ul Next cu etichetele `catalog` și `site-settings` |
-| `src/app/poze/[id]`, `src/app/api/media/file/[name]` | Pozele publice după `files.id` (din `STORAGE_DIR`) și adresele vechi din Payload, care trimit (301) la ele |
+| `src/app/(frontend)/oferta/` | Cererea de ofertă: formularul și server action-ul subțire peste `submitSiteQuote` (`@mateka/core/services/requests-site`), care verifică, recalculează din bază și salvează cererea |
+| `src/lib/new-db.ts`, `src/lib/catalog.ts`, `src/lib/site.ts` | Citirile din bază (`DATABASE_URL`, prin `getDb()` și `@mateka/core/site/*`), în cache-ul Next cu etichetele `catalog` și `site-settings` |
+| `src/app/poze/[id]`, `src/app/api/media/file/[name]` | Pozele publice după `files.id` (din `STORAGE_DIR`) și adresele vechi, care trimit (301) la ele |
 | `src/app/api/revalidate` | Anunțul semnat al adminului după o schimbare (`REVALIDATE_SECRET`) |
 | `src/lib/quote-list.ts` | Produsele adăugate în cerere, ținute în browser (doar id + cantitate contează; serverul caută restul) |
-| `src/seed/import-old-site.ts` | Importul de pe site-ul vechi |
-| `src/lib/lumber.ts` | Tipuri de cherestea, formatare (2,5 × 15 cm, 0,300 m³), calcul volum |
-| `src/lib/quote-offer.ts` | Oferta: valoarea pe rând, totalul, ce lipsește, textul pentru email și WhatsApp |
-| `src/hooks/computeQuoteRequest.ts` | La salvarea unei cereri: completează rândurile adăugate de mână și recalculează volumele și totalurile |
-| `src/endpoints/quoteOffer.ts`, `src/components/admin/QuoteOfferPanel.tsx` | Panoul „Trimite oferta” din admin și endpoint-ul lui |
-| `src/lib/email-html.ts` | Piesele de HTML comune tuturor emailurilor |
+| `src/lib/lumber.ts`, `src/lib/lumber-catalog.ts` | Cheresteaua pe site: tipuri, etichete, formatare (2,5 × 15 cm, 0,300 m³). Calculele (volume, totaluri) sunt în `@mateka/core/forms/requests-math` |
 | `src/components/catalog/`, `src/lib/catalog-items.ts`, `src/lib/catalog-mapping.ts`, `src/lib/search.ts`, `src/lib/catalog-filters.ts` | Listările: cardurile, căutarea (fără diacritice, cu dimensiuni și plurale), filtrele care apar singure din date |
 | `src/lib/analytics.ts`, `src/lib/consent.ts`, `src/components/site/Analytics.tsx`, `CookieBanner.tsx` | Statisticile și acordul pentru cookie-uri |
 | `src/lib/structured-data.ts` | Datele structurate pentru Google (firma, breadcrumbs, produsele cu preț) |
-| `src/components/admin/` | Adminul: navigarea cu iconițe, cifrele de pe panou, logo-ul, panoul de ofertă, rezumatele clientului |
-| `src/collections/Customers.ts`, `src/lib/customers.ts`, `src/hooks/linkQuoteCustomer.ts` | Clienții și recunoașterea lor din cereri |
-| `src/access/permissions.ts`, `src/access/index.ts`, `src/collections/Users.ts` | Cine ce poate face în admin: modulele, verificarea `can()` și legătura cu Payload |
-| `src/seed/` | Datele preluate de pe site-ul vechi |
+| `src/lib/client-ip.ts` | Amprenta IP-ului pentru limita de cereri (`QUOTE_IP_SECRET`) |
 
 ## Emailuri
 
 La fiecare cerere de ofertă nouă pleacă două emailuri, după ce clientul a primit deja răspunsul pe site:
 
-- **către depozit:** datele clientului, lista cu m³, poza atașată și link spre cerere în admin. Adresele se setează în admin, la *Setări site → Notificări* (dacă lista e goală, se folosește emailul de contact). Un „Reply” ajunge la client, dacă și-a lăsat emailul.
-- **către client** (doar dacă și-a lăsat emailul): confirmarea, cu ce a cerut și când îl sunați. Se poate opri din aceeași pagină de setări.
+- **către depozit:** datele clientului, lista cu m³, poza atașată și linkul spre cerere în admin (`ADMIN_URL/cereri/<id>`). Adresele se setează în admin, la *Date de pe site* (dacă lista e goală, se folosește emailul de contact). Un „Reply” ajunge la client, dacă și-a lăsat emailul.
+- **către client** (doar dacă și-a lăsat emailul): confirmarea, cu ce a cerut și când îl sunați. Se poate opri din aceeași pagină a adminului.
 
 Emailurile pleacă prin [Resend](https://resend.com). Pentru producție:
 
@@ -77,33 +71,11 @@ Emailurile cererilor de pe site se pun în coada `outbox`, în aceeași tranzac�
 
 Planul gratuit Resend are 100 de emailuri pe zi (fiecare destinatar se numără separat, ziua e în UTC). Dacă depozitul primește mai multe cereri, e nevoie de un plan plătit.
 
-## Oferte din admin
+## Oferte, clienți, conturi
 
-Oferta se face direct pe cererea din admin:
+Le face adminul (`apps/admin`, vezi [README-ul lui](../admin/README.md)): oferta pe cerere (prețurile pe rânduri, transportul, trimiterea pe email sau WhatsApp), clienții (cu unirea dublurilor), echipa și drepturile.
 
-1. Pune prețul pe fiecare rând (cu TVA). La cherestea, alegi dacă e pe m³ sau pe bucată. Produsele cu preț în catalog vin deja cu el, dar se poate schimba. La livrare, completează și transportul (0 dacă e gratuit).
-2. Salvează. Valoarea pe rând și totalul se calculează singure, din volumele rotunjite, ca să le poată reface și clientul.
-3. Din panoul „Trimite oferta”, mai jos pe pagină:
-   - „Vezi oferta” arată emailul exact cum îl primește clientul.
-   - „Trimite pe email” îl trimite. Un „Reply” de la client ajunge la emailul de contact din setări.
-   - „Deschide în WhatsApp” deschide chatul clientului cu textul gata scris.
-
-După trimitere, cererea trece singură pe „Ofertă trimisă”, cu data, canalul și data până la care e valabilă oferta.
-
-La cererile care au doar poză, adaugi rândurile de mână: tip, produs, lungime, bucăți și preț. Descrierea și dimensiunile se completează la salvare, din produs.
-
-Panoul lucrează doar cu ce e salvat: cu modificări nesalvate, butoanele sunt oprite. O a doua trimitere pe email în 10 minute cere confirmare. Fără `RESEND_API_KEY`, local, emailul doar se scrie în consolă. În producție, fără cheie, trimiterea pe email e refuzată, ca să nu apară ca trimisă o ofertă care n-a plecat. Transportul intră în total doar la livrare.
-
-Ca un „Reply” la ofertă să ajungă la cineva, completează emailul de contact în *Setări site*.
-
-**La staging:**
-
-1. Trimite o ofertă reală pe o adresă de test și verifică emailul primit.
-2. Pune temporar o cheie Resend greșită, trimite încă o ofertă și verifică că cererea nu trece pe „Ofertă trimisă”.
-
-## Clienți
-
-Fiecare cerere de ofertă se leagă singură de un client (*Vânzări → Clienți*), ca să vezi dacă omul a mai cerut și ce:
+Fiecare cerere de pe site se leagă singură de un client (`linkCustomer` din `@mateka/core/services/customers-link`):
 
 | Ce se potrivește | Ce se întâmplă |
 |---|---|
@@ -112,56 +84,13 @@ Fiecare cerere de ofertă se leagă singură de un client (*Vânzări → Clien�
 | Telefonul la un client, emailul la altul | se leagă de cel cu telefonul, „de verificat” |
 | Nimic | client nou, creat din cerere |
 
-IP-ul și numele nu se folosesc: pe rețelele mobile mulți oameni au același IP, iar numele au greșeli și omonime. Legătura se poate schimba din câmpul „Client” al cererii; când o schimbi de mână, marcajul dispare.
-
-Pagina clientului are tab-urile Detalii (tip, firmă, CUI, telefoane, emailuri, adresă, etichete) · Cereri · Note (cu autor și dată, completate singure) · Fișiere. Fișierele sunt private, în `uploads/customer-files`. În dreapta stă rezumatul: câte cereri, prima și ultima, oferte trimise, câștigate și valoarea lor. Pe cerere apare „A 3-a cerere din 5”, cu link spre client.
-
-Numerele (cereri, ultima cerere, a câta cerere) se calculează la citire, nu se țin în câmpuri care s-ar strica la ștergeri sau mutări.
-
-Cererile fără client (de dinainte sau dintr-un import) se leagă cu:
-
-```bash
-npm run customers:link
-```
-
-**Clienții dublați** se unesc din pagina clientului păstrat („Client dublat?” în dreapta). Panoul arată clienții cu același nume și caută după nume, telefon sau email. La unire, totul se face într-o singură tranzacție:
-
-- cererile, telefoanele, emailurile, etichetele, notele și fișierele dublurii trec la clientul păstrat;
-- firma, CUI-ul și adresa se completează unde lipsesc;
-- se adaugă o notă despre unire;
-- dublura se șterge.
-
-Urmează, separat: cât timp se păstrează datele (întrebare pentru proprietar). Un client șters se recreează la următoarea salvare a unei cereri a lui, dacă cererea mai există.
-
-## Utilizatori și drepturi
-
-Conturile se fac din *Administrare → Utilizatori*, doar de un administrator. Pe fiecare cont bifezi, pe fiecare modul, ce poate face omul: **Vede**, **Adaugă**, **Modifică**, **Șterge**.
-
-| Modul | Ce cuprinde |
-|---|---|
-| Cereri de ofertă | Cererile și fișierele trimise de clienți. „Modifică” înseamnă și trimiterea ofertei. |
-| Clienți | Clienții, notele și fișierele lor. Unirea a doi clienți dublați cere „Modifică” și „Șterge”. |
-| Produse | Produsele și pozele lor |
-| Categorii și mărci | |
-| Furnizori | |
-| Setări site | Doar „Vede” și „Modifică”: telefoane, program, adresa, cine primește cererile pe email |
-
-- **Fără „Vede”, modulul nu există pentru om:** nu apare în meniu, iar adresa lui dă 404. Cifrele de pe panou și numărul cererilor noi le vede doar cine vede cererile. Rezumatul clientului îl vede doar cine vede și cererile.
-- **Administrator** (bifa din dreapta): poate tot, inclusiv conturile celorlalți. Primul cont creat e administrator. Nu poți scoate, dezactiva sau șterge ultimul administrator activ și nici nu-ți poți șterge propriul cont.
-- **Cont activ:** debifează-l când cineva pleacă. Nu mai poate intra, nici cu o sesiune deja deschisă, dar notele scrise de el rămân cu numele lui.
-- **Fiecare își schimbă singur** numele, emailul și parola, din „Contul meu”. Drepturile și le vede, dar nu și le poate schimba.
-- **Schimbările de drepturi se aplică imediat,** fără delogare.
-- **Site-ul public nu e afectat:** pozele produselor rămân publice, iar cererile de pe site se salvează ca înainte.
-
-Logica stă în `src/access/permissions.ts`, fără nimic legat de Payload, ca să rămână la fel și cu alt backend. Un modul nou (stoc, flotă) înseamnă o intrare în `MODULES`, regulile pe colecția lui și o migrare.
-
-Limite de știut: cine vede cererile dar nu și clienții vede la cerere doar numărul clientului, nu fișa lui. La fel, cine lucrează la produse fără „Vede” la furnizori vede furnizorul produsului doar ca număr.
+IP-ul și numele nu se folosesc: pe rețelele mobile mulți oameni au același IP, iar numele au greșeli și omonime.
 
 ## Pagini de eroare și iconițe
 
 - **Adresele inexistente:** primesc pagina 404 a site-ului, cu căutare, categorii și telefon, și se raportează în statistici ca `page_not_found` (așa se văd linkurile stricate). Asta include și adresele care nu se potrivesc cu nicio rută, prin `src/app/(frontend)/[...rest]`.
 - **Erorile de server:** arată „Ceva n-a mers”, cu „Încearcă din nou”, și se raportează ca `page_error`.
-- **Iconițe:** favicon-ul (`public/favicon.svg`) e o pânză de fierăstrău, ca în logo, și îl folosește și adminul. `/apple-touch-icon.png` se desenează din același fișier.
+- **Iconițe:** favicon-ul (`public/favicon.svg`) e o pânză de fierăstrău, ca în logo. `/apple-touch-icon.png` se desenează din același fișier.
 
 ## Statistici (GA4 + Microsoft Clarity)
 
@@ -211,39 +140,27 @@ Pe cerere se salvează amprenta IP-ului (HMAC cu `QUOTE_IP_SECRET`, `src/lib/cli
 
 IP-ul se citește din `X-Forwarded-For`, ultima valoare (cea pusă de nginx pe Plesk). Altfel se setează `CLIENT_IP_HEADER` în `.env`, de exemplu `cf-connecting-ip` dacă site-ul ajunge în spatele Cloudflare. **La primul deploy (staging):**
 
-1. Trimite o cerere de pe wifi și una de pe date mobile. În baza de date, cele două cereri trebuie să aibă `source.ipHash` diferit.
+1. Trimite o cerere de pe wifi și una de pe date mobile. În baza de date, cele două cereri trebuie să aibă amprente de IP diferite.
 2. Trimite o cerere cu un `X-Forwarded-For` inventat (de exemplu `curl -H "X-Forwarded-For: 1.2.3.4"`). Amprenta trebuie să rămână cea a IP-ului tău.
 3. În log nu trebuie să apară avertismentul „Cererile de ofertă nu au limită pe IP”. Dacă apare, proxy-ul nu dă IP-ul real, iar limita pe IP e oprită, ca să nu blocheze toți clienții.
 
-Local, limita se aplică și pe `localhost`. După multe cereri de test, șterge-le din admin ca să o resetezi.
+Local, limita se aplică și pe `localhost`.
 
 ## Reguli de business
 
 - **Prețul pe site:** doar la produsele cu „Preț afișat” (`saleMode = 'price'`), inclusiv cheresteaua, dacă așa e ales în admin. La „Cere ofertă” prețul din admin e intern (punct de plecare pentru ofertă): nu se citește deloc în paginile publice, deci nu apare nici în HTML, nici în JSON-LD, nici în datele trimise browserului. Categoria de cherestea e recunoscută după slug-ul `cherestea`.
 - **Un produs de cherestea = tip + secțiune**, cu lungimile disponibile (ex.: „Scândură 2,5 × 15 cm”, 2/3/4/5 m). Lista oferă doar combinațiile care există.
 - **Cererile de ofertă** nu sunt accesibile prin API public; se creează doar din server action.
-- **Cereri care par incomplete:** dacă în cerere sunt cel mult 3 bucăți de cherestea și nimic altceva (fără produse, poză sau descriere), formularul întreabă „Doar atât îți trebuie?” înainte de trimitere, cu trei răspunsuri: „Da, doar atât”, „Nu, mai adaug” și „Nu știu cât îmi trebuie”. Ultimul deschide „Spune-ne ce construiești”, care e și la pasul 1, pentru oricine. O cerere poate avea doar descrierea, fără listă. Până la adminul nou, descrierea ajunge la începutul mesajului („Vrea ajutor cu lista. Ce construiește: …”, apare și în subiectul emailului către depozit), iar confirmarea ca „A confirmat în formular că vrea doar atât.” În statistici: evenimentul `quote_check` cu `choice` = `doar_atat`, `mai_adaug` sau `ajutor`.
-- **Pozele trimise de clienți** stau în `quote-attachments` (privat, în `uploads/`), nu în `media` (public).
-- **Importuri de la furnizori** (etapa 2): cheia unică e `supplier + supplierSku`; câmpurile din „Câmpuri blocate la import” nu se suprascriu.
+- **Cereri care par incomplete:** dacă în cerere sunt cel mult 3 bucăți de cherestea și nimic altceva (fără produse, poză sau descriere), formularul întreabă „Doar atât îți trebuie?” înainte de trimitere, cu trei răspunsuri: „Da, doar atât”, „Nu, mai adaug” și „Nu știu cât îmi trebuie”. Ultimul deschide „Spune-ne ce construiești”, care e și la pasul 1, pentru oricine. O cerere poate avea doar descrierea, fără listă. În cerere ajung „Vrea ajutor cu lista” cu ce construiește clientul (`needsHelp`, `projectNote`) și „a confirmat că vrea doar atât” (`smallOrderConfirmed`). În statistici: evenimentul `quote_check` cu `choice` = `doar_atat`, `mai_adaug` sau `ajutor`.
+- **Pozele trimise de clienți** stau în `STORAGE_DIR`, la fișierele private (le vede doar adminul), nu la cele publice.
 
-## Baza de date și migrări
+## Baza de date
 
-În dezvoltare, Payload sincronizează schema automat (push). Migrările din `src/migrations/` sunt pentru server: acolo, cele care n-au rulat încă rulează la pornire (`prodMigrations` în `payload.config.ts`), deci o bază nouă (staging, producție) se creează singură, cu toate tabelele.
-
-După fiecare schimbare de schemă (câmp nou, colecție nouă), înainte de deploy:
-
-```bash
-npm run payload migrate:create nume-scurt
-```
-
-Prima migrare, `20261128_230729_initial`, creează tot. A doua, `20261129_092425_user_roles`, adaugă drepturile și îi face administratori pe utilizatorii care există deja. Câteva reguli:
-
-- **Pe baza locală nu rula `migrate`:** ea e făcută prin push, iar comanda ar încerca să creeze din nou tabelele.
-- **Build și pornire de producție pe calculatorul tău:** folosește `npm run build:local` și `npm run start:local`. Ele sar migrările (`SKIP_PROD_MIGRATIONS=1`). Un `npm run build` simplu ar încerca să ruleze migrările pe baza locală, iar Payload s-ar opri cu întrebarea „data loss will occur, proceed?”. Răspunsul e mereu **nu**. `npm run build` și `npm start` sunt pentru server.
-- **Datele de pe site-ul vechi:** pe server se aduc după prima pornire, cu `npm run seed` și `npm run import:old-site`.
+Schema și migrările sunt în `packages/db` (Drizzle), comune cu adminul. Migrările se fac cu `npm run db:generate` și se aplică explicit cu `npm run db:migrate`, de la rădăcină; site-ul nu rulează migrări la build sau la pornire. Detalii: [docs/admin-nou/schema.md](../../docs/admin-nou/schema.md).
 
 ## Teste
 
 ```bash
-npm run test:e2e   # Playwright: prima pagină + calculul de volum din listă
+npm run test:int   # Vitest: maparea catalogului și anunțul de la admin (/api/revalidate), fără bază
+npm run test:e2e   # Playwright: prima pagină + calculul de volum din listă (pornește `npm run dev`)
 ```
