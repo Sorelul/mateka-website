@@ -15,7 +15,7 @@ export const QuoteAttachments: CollectionConfig = {
   slug: 'quote-attachments',
   labels: { singular: 'Atașament cerere', plural: 'Atașamente cereri' },
   admin: {
-    group: 'Cereri',
+    group: 'Vânzări',
     defaultColumns: ['filename', 'mimeType', 'filesize', 'createdAt'],
   },
   upload: {

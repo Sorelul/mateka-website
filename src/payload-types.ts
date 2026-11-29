@@ -68,7 +68,9 @@ export interface Config {
   blocks: {};
   collections: {
     'quote-requests': QuoteRequest;
+    customers: Customer;
     'quote-attachments': QuoteAttachment;
+    'customer-files': CustomerFile;
     products: Product;
     categories: Category;
     brands: Brand;
@@ -80,10 +82,16 @@ export interface Config {
     'payload-preferences': PayloadPreference;
     'payload-migrations': PayloadMigration;
   };
-  collectionsJoins: {};
+  collectionsJoins: {
+    customers: {
+      requests: 'quote-requests';
+    };
+  };
   collectionsSelect: {
     'quote-requests': QuoteRequestsSelect<false> | QuoteRequestsSelect<true>;
+    customers: CustomersSelect<false> | CustomersSelect<true>;
     'quote-attachments': QuoteAttachmentsSelect<false> | QuoteAttachmentsSelect<true>;
+    'customer-files': CustomerFilesSelect<false> | CustomerFilesSelect<true>;
     products: ProductsSelect<false> | ProductsSelect<true>;
     categories: CategoriesSelect<false> | CategoriesSelect<true>;
     brands: BrandsSelect<false> | BrandsSelect<true>;
@@ -140,6 +148,11 @@ export interface UserAuthOperations {
 export interface QuoteRequest {
   id: number;
   status: 'new' | 'in_progress' | 'quoted' | 'won' | 'lost';
+  /**
+   * Se alege singur după telefon (sau email). Dacă e greșit, schimbă-l aici.
+   */
+  customer?: (number | null) | Customer;
+  customerReview?: string | null;
   name: string;
   phone: string;
   email?: string | null;
@@ -198,6 +211,118 @@ export interface QuoteRequest {
   };
   updatedAt: string;
   createdAt: string;
+}
+/**
+ * Se creează singuri din cererile de pe site: același telefon înseamnă același client. Când legătura e nesigură, cererea apare „de verificat”.
+ *
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "customers".
+ */
+export interface Customer {
+  id: number;
+  name: string;
+  kind: 'person' | 'company' | 'tradesman';
+  company?: string | null;
+  cui?: string | null;
+  /**
+   * După telefon recunoaștem clientul la o cerere nouă. Un telefon de birou folosit de mai mulți oameni mai bine îl treci la firmă.
+   */
+  phones?:
+    | {
+        number: string;
+        normalized?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  emails?:
+    | {
+        email: string;
+        normalized?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  address?: string | null;
+  /**
+   * Ce vrei să știi dintr-o privire: „client fidel”, „livrare doar dimineața”…
+   */
+  tags?: string[] | null;
+  requests?: {
+    docs?: (number | QuoteRequest)[];
+    hasNextPage?: boolean;
+    totalDocs?: number;
+  };
+  /**
+   * Ce s-a vorbit, ce preferă, ce s-a promis. Autorul și data se completează singure.
+   */
+  notes?:
+    | {
+        text: string;
+        author?: (number | null) | User;
+        writtenAt?: string | null;
+        id?: string | null;
+      }[]
+    | null;
+  /**
+   * Contracte, facturi, poze, schițe. Se văd doar în admin.
+   */
+  files?: (number | CustomerFile)[] | null;
+  requestCount?: number | null;
+  lastRequestAt?: string | null;
+  source?: ('site' | 'manual') | null;
+  primaryPhone?: string | null;
+  searchText?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "users".
+ */
+export interface User {
+  id: number;
+  name?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  email: string;
+  resetPasswordToken?: string | null;
+  resetPasswordExpiration?: string | null;
+  salt?: string | null;
+  hash?: string | null;
+  resetPasswordRequestedAt?: string | null;
+  loginAttempts?: number | null;
+  lockUntil?: string | null;
+  sessions?:
+    | {
+        id: string;
+        createdAt?: string | null;
+        expiresAt: string;
+      }[]
+    | null;
+  password?: string | null;
+  collection: 'users';
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "customer-files".
+ */
+export interface CustomerFile {
+  id: number;
+  /**
+   * Ex.: „Contract 2026”, „Factura 1043”. Gol = numele fișierului.
+   */
+  title?: string | null;
+  note?: string | null;
+  updatedAt: string;
+  createdAt: string;
+  url?: string | null;
+  thumbnailURL?: string | null;
+  filename?: string | null;
+  mimeType?: string | null;
+  filesize?: number | null;
+  width?: number | null;
+  height?: number | null;
+  focalX?: number | null;
+  focalY?: number | null;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
@@ -387,33 +512,6 @@ export interface QuoteAttachment {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "users".
- */
-export interface User {
-  id: number;
-  name?: string | null;
-  updatedAt: string;
-  createdAt: string;
-  email: string;
-  resetPasswordToken?: string | null;
-  resetPasswordExpiration?: string | null;
-  salt?: string | null;
-  hash?: string | null;
-  resetPasswordRequestedAt?: string | null;
-  loginAttempts?: number | null;
-  lockUntil?: string | null;
-  sessions?:
-    | {
-        id: string;
-        createdAt?: string | null;
-        expiresAt: string;
-      }[]
-    | null;
-  password?: string | null;
-  collection: 'users';
-}
-/**
- * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -441,8 +539,16 @@ export interface PayloadLockedDocument {
         value: number | QuoteRequest;
       } | null)
     | ({
+        relationTo: 'customers';
+        value: number | Customer;
+      } | null)
+    | ({
         relationTo: 'quote-attachments';
         value: number | QuoteAttachment;
+      } | null)
+    | ({
+        relationTo: 'customer-files';
+        value: number | CustomerFile;
       } | null)
     | ({
         relationTo: 'products';
@@ -516,6 +622,8 @@ export interface PayloadMigration {
  */
 export interface QuoteRequestsSelect<T extends boolean = true> {
   status?: T;
+  customer?: T;
+  customerReview?: T;
   name?: T;
   phone?: T;
   email?: T;
@@ -569,9 +677,71 @@ export interface QuoteRequestsSelect<T extends boolean = true> {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "customers_select".
+ */
+export interface CustomersSelect<T extends boolean = true> {
+  name?: T;
+  kind?: T;
+  company?: T;
+  cui?: T;
+  phones?:
+    | T
+    | {
+        number?: T;
+        normalized?: T;
+        id?: T;
+      };
+  emails?:
+    | T
+    | {
+        email?: T;
+        normalized?: T;
+        id?: T;
+      };
+  address?: T;
+  tags?: T;
+  requests?: T;
+  notes?:
+    | T
+    | {
+        text?: T;
+        author?: T;
+        writtenAt?: T;
+        id?: T;
+      };
+  files?: T;
+  requestCount?: T;
+  lastRequestAt?: T;
+  source?: T;
+  primaryPhone?: T;
+  searchText?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "quote-attachments_select".
  */
 export interface QuoteAttachmentsSelect<T extends boolean = true> {
+  updatedAt?: T;
+  createdAt?: T;
+  url?: T;
+  thumbnailURL?: T;
+  filename?: T;
+  mimeType?: T;
+  filesize?: T;
+  width?: T;
+  height?: T;
+  focalX?: T;
+  focalY?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "customer-files_select".
+ */
+export interface CustomerFilesSelect<T extends boolean = true> {
+  title?: T;
+  note?: T;
   updatedAt?: T;
   createdAt?: T;
   url?: T;

@@ -1,4 +1,4 @@
-import { Clock, MapPin, MessageCircle, Phone } from 'lucide-react'
+import { Clock, MapPin, MessageCircle, Phone, Search } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
 
@@ -75,7 +75,29 @@ export function SiteHeader({ settings, phones, categories }: Props) {
               className="h-14 w-auto sm:h-16"
             />
           </Link>
+          {/* Un formular obișnuit: merge și fără JavaScript, duce la /catalog?q=… */}
+          <form action="/catalog" method="get" role="search" className="relative hidden max-w-xl flex-1 md:block">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              name="q"
+              aria-label="Caută în catalog"
+              placeholder="Caută: BCA, pavele, vopsea, scândură 2,5x15…"
+              enterKeyHint="search"
+              className="h-12 w-full rounded-lg border-[1.5px] border-input bg-paper pr-4 pl-11 text-base placeholder:text-muted-foreground focus-visible:border-ink focus-visible:bg-white focus-visible:ring-[3px] focus-visible:ring-ring/30 focus-visible:outline-none [&::-webkit-search-cancel-button]:appearance-none"
+            />
+          </form>
           <div className="flex items-center gap-2">
+            <Link
+              href="/catalog#cauta"
+              aria-label="Caută în catalog"
+              className="inline-flex size-12 items-center justify-center rounded-lg border-[1.5px] border-line hover:border-ink md:hidden"
+            >
+              <Search className="size-5" aria-hidden="true" />
+            </Link>
             {mainPhone && (
               <Button asChild variant="outline" size="lg" className="hidden border-[1.5px] sm:inline-flex">
                 <a href={telHref(mainPhone)}>

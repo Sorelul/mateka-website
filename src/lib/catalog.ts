@@ -36,20 +36,6 @@ export const getCategoryBySlug = cache(async (slug: string) => {
   return { category, parent: asCategory(category.parent), children }
 })
 
-export const getProductsInCategories = cache(async (categoryIds: number[]): Promise<Product[]> => {
-  const payload = await getPayloadClient()
-  const { docs } = await payload.find({
-    collection: 'products',
-    where: { category: { in: categoryIds } },
-    sort: 'title',
-    depth: 1,
-    limit: 500,
-    pagination: false,
-    overrideAccess: false,
-  })
-  return docs
-})
-
 export const getProductBySlug = cache(async (slug: string): Promise<Product | null> => {
   const payload = await getPayloadClient()
   const { docs } = await payload.find({

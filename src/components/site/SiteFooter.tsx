@@ -1,6 +1,7 @@
 import Image from 'next/image'
 import Link from 'next/link'
 
+import { CookieSettingsLink } from '@/components/site/CookieBanner'
 import { telHref } from '@/lib/contact'
 import type { Category, SiteSetting } from '@/payload-types'
 
@@ -8,12 +9,14 @@ type Props = {
   settings: SiteSetting
   phones: string[]
   categories: Category[]
+  /** Linkul care redeschide bannerul de cookie-uri, doar dacă site-ul are statistici. */
+  showCookieSettings?: boolean
 }
 
 const headingClass = 'mb-1 text-[13px] font-bold tracking-[0.1em] text-paper uppercase'
 const linkClass = 'text-[#d9d3c7] hover:text-white hover:underline'
 
-export function SiteFooter({ settings, phones, categories }: Props) {
+export function SiteFooter({ settings, phones, categories, showCookieSettings = false }: Props) {
   const year = new Date().getFullYear()
 
   return (
@@ -70,6 +73,7 @@ export function SiteFooter({ settings, phones, categories }: Props) {
       <div className="mx-auto flex max-w-7xl flex-wrap justify-between gap-x-6 gap-y-2 border-t border-[#3a3631] px-4 pt-5 pb-7 text-sm text-ink-muted sm:px-6 lg:px-8">
         <span>© {year} Mateka Pro Distribution SRL</span>
         <span className="flex gap-4">
+          {showCookieSettings && <CookieSettingsLink className="hover:text-white hover:underline" />}
           {settings.facebookUrl && (
             <a href={settings.facebookUrl} className="hover:text-white">
               Facebook

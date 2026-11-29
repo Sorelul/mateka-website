@@ -16,6 +16,7 @@ import {
 } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { track } from '@/lib/analytics'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { QUOTE_ATTACHMENT_ACCEPT, QUOTE_ATTACHMENT_MAX_BYTES } from '@/lib/attachments'
@@ -121,11 +122,14 @@ export function QuoteForm({ catalog, phones, responseTime, initialProductId }: P
   useEffect(() => {
     if (state.status === 'success') {
       topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-      const dataLayer = (window as unknown as { dataLayer?: unknown[] }).dataLayer
-      dataLayer?.push({ event: 'quote_submit', form: 'cerere_oferta' })
+      // „generate_lead” e evenimentul recomandat de GA4 pentru un client nou; se marchează ca „key event”.
+      track('generate_lead', { form: 'cerere_oferta', summary: state.summary })
       clearQuoteList()
     }
-    if (state.status === 'error') errorRef.current?.focus()
+    if (state.status === 'error') {
+      errorRef.current?.focus()
+      track('quote_error', { message: state.message })
+    }
   }, [state])
 
   const updateRow = (key: number, change: (row: Row) => Row) =>
@@ -230,6 +234,7 @@ export function QuoteForm({ catalog, phones, responseTime, initialProductId }: P
       <div ref={topRef} className="scroll-mt-6">
         <section
           role="status"
+          data-clarity-mask="true"
           className="flex flex-col items-start gap-4 rounded-lg border border-line bg-white p-6 sm:p-12"
         >
           <span className="flex size-14 items-center justify-center rounded-full bg-success text-white">
@@ -259,7 +264,8 @@ export function QuoteForm({ catalog, phones, responseTime, initialProductId }: P
 
   return (
     <div ref={topRef} className="scroll-mt-6">
-      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
+      {/* data-clarity-mask: înregistrările Clarity nu arată ce scrie clientul (nume, telefon, adresă). */}
+      <form onSubmit={handleSubmit} noValidate data-clarity-mask="true" className="flex flex-col gap-5">
         {/* 1. Cherestea */}
         <section
           id="cherestea"

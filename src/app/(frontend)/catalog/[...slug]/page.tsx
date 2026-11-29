@@ -1,15 +1,19 @@
-import { ArrowRight } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound, permanentRedirect } from 'next/navigation'
 
-import { ProductCard } from '@/components/catalog/ProductCard'
+import { CatalogBrowserFromUrl } from '@/components/catalog/CatalogBrowserFromUrl'
+import type { CatalogNavLink } from '@/components/catalog/CatalogBrowser'
+import { LumberFinder } from '@/components/catalog/LumberFinder'
+import { JsonLd } from '@/components/site/JsonLd'
 import { Button } from '@/components/ui/button'
-import { categoryPath, getCategoryBySlug, getProductsInCategories, productPath } from '@/lib/catalog'
+import { categoryPath, getAllCategories, getCategoryBySlug } from '@/lib/catalog'
+import { countByCategory, getCatalogItems } from '@/lib/catalog-items'
 import { telHref } from '@/lib/contact'
-import { formatDecimal } from '@/lib/lumber'
 import { getLumberCatalog } from '@/lib/lumber-catalog'
 import { getPhones, getSiteSettings } from '@/lib/site'
+import { baseOpenGraph, breadcrumbJsonLd } from '@/lib/structured-data'
+import type { Category } from '@/payload-types'
 
 export const revalidate = 3600
 
@@ -29,7 +33,12 @@ const resolve = async (segments: string[]) => {
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
   const data = await resolve((await params).slug)
   if (!data) return {}
-  const { category, canonical } = data
+  const { category, children, canonical } = data
+  // Previzualizarea linkului folosește prima poză de produs din categorie.
+  const scope = new Set([category.id, ...children.map((child) => child.id)])
+  const image = (await getCatalogItems()).find(
+    (item) => item.image && item.categoryId !== null && scope.has(item.categoryId),
+  )?.image
   return {
     title: category.seo?.metaTitle || `${category.title} în Tulcea`,
     description:
@@ -37,7 +46,14 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
       category.description ||
       `${category.title} la depozitul Mateka Pro Distribution din Tulcea. Cere ofertă online sau sună-ne.`,
     alternates: { canonical },
+    openGraph: image ? { ...baseOpenGraph, images: [{ url: image.url, alt: category.title }] } : undefined,
   }
+}
+
+const parentIdOf = (category: Category): number | null => {
+  const parent = category.parent
+  if (parent && typeof parent === 'object') return parent.id
+  return typeof parent === 'number' ? parent : null
 }
 
 export default async function CategoryPage({ params }: { params: Promise<Params> }) {
@@ -49,16 +65,44 @@ export default async function CategoryPage({ params }: { params: Promise<Params>
   if (`/catalog/${slug.join('/')}` !== canonical) permanentRedirect(canonical)
 
   const isLumber = category.slug === 'cherestea'
-  const [products, settings, lumberCatalog] = await Promise.all([
-    isLumber ? Promise.resolve([]) : getProductsInCategories([category.id, ...children.map((child) => child.id)]),
+  const [allItems, categories, settings, lumberCatalog] = await Promise.all([
+    getCatalogItems(),
+    getAllCategories(),
     getSiteSettings(),
     isLumber ? getLumberCatalog() : Promise.resolve([]),
   ])
   const phones = getPhones(settings)
+  const counts = countByCategory(allItems, categories)
+
+  const scope = new Set([category.id, ...children.map((child) => child.id)])
+  const items = allItems.filter((item) => item.categoryId !== null && scope.has(item.categoryId))
+
+  // Navigarea arată mereu familia: părintele („Toate”) și subcategoriile lui, cu cea curentă marcată.
+  const family = parent ?? category
+  const familyChildren = categories.filter((item) => parentIdOf(item) === family.id)
+  const nav: CatalogNavLink[] | undefined = familyChildren.length
+    ? [
+        { title: 'Toate', href: categoryPath(family), count: counts.get(family.id) ?? 0, current: !parent },
+        ...familyChildren.map((child) => ({
+          title: child.title,
+          href: categoryPath(child),
+          count: counts.get(child.id) ?? 0,
+          current: child.id === category.id,
+        })),
+      ]
+    : undefined
+
+  const breadcrumb = [
+    { name: 'Acasă', path: '/' },
+    { name: 'Catalog', path: '/catalog' },
+    ...(parent ? [{ name: parent.title, path: categoryPath(parent) }] : []),
+    { name: category.title, path: canonical },
+  ]
 
   return (
-    <div className="mx-auto flex max-w-7xl flex-col gap-8 px-4 pt-6 pb-20 sm:px-6 lg:px-8">
-      <div className="flex flex-col gap-3.5">
+    <div className="mx-auto flex max-w-7xl flex-col gap-6 px-4 pt-6 pb-20 sm:px-6 lg:gap-8 lg:px-8">
+      <JsonLd data={breadcrumbJsonLd(breadcrumb)} />
+      <header className="flex flex-col gap-3">
         <nav aria-label="Navigare" className="flex flex-wrap gap-1.5 text-[15px] text-muted-foreground">
           <Link href="/" className="hover:underline">
             Acasă
@@ -80,74 +124,22 @@ export default async function CategoryPage({ params }: { params: Promise<Params>
             {category.title}
           </span>
         </nav>
-        <h1 className="display text-[clamp(2.6rem,4.6vw,4.25rem)]">{category.title}</h1>
+        <h1 className="display text-[clamp(2.25rem,4.6vw,4.25rem)]">{category.title}</h1>
         {category.description && <p className="max-w-[40em] text-lg text-[#4a453f]">{category.description}</p>}
-      </div>
-
-      {children.length > 0 && (
-        <ul className="flex flex-wrap gap-2">
-          {children.map((child) => (
-            <li key={child.id}>
-              <Link
-                href={categoryPath(child)}
-                className="inline-flex min-h-11 items-center rounded-full border-[1.5px] border-line bg-white px-4 font-medium hover:border-ink"
-              >
-                {child.title}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
+      </header>
 
       {isLumber ? (
-        <section className="flex flex-col gap-6">
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-ink p-6 text-paper">
-            <p className="max-w-[38em]">
-              Cheresteaua se vinde la bucată, cu preț pe m³ în funcție de cantitate. Alege dimensiunile în cererea de
-              ofertă și îți trimitem prețul.
-            </p>
-            <Button asChild size="lg">
-              <Link href="/oferta">
-                Fă lista de cherestea
-                <ArrowRight aria-hidden="true" />
-              </Link>
-            </Button>
-          </div>
-          {lumberCatalog.map((group) => (
-            <div key={group.type} className="overflow-hidden rounded-lg border border-line bg-white">
-              <h2 className="display border-b border-line px-5 py-4 text-3xl">{group.label}</h2>
-              <ul>
-                {group.sections.map((section) => (
-                  <li key={section.productId} className="border-b border-[#ece8e0] last:border-b-0">
-                    <Link
-                      href={productPath({ slug: section.slug })}
-                      className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-5 py-3.5 hover:bg-paper"
-                    >
-                      <span className="font-semibold tabular-nums">
-                        {group.label} {section.label}
-                      </span>
-                      <span className="text-muted-foreground tabular-nums">
-                        Lungimi: {section.lengthsM.map((length) => `${formatDecimal(length)} m`).join(', ')}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </section>
-      ) : products.length > 0 ? (
-        <section aria-label={`Produse din ${category.title}`} className="flex flex-col gap-4">
-          <p className="text-muted-foreground">
-            {products.length === 1 ? '1 produs' : `${products.length} produse`}. Prețul îl primești pe cerere, pentru
-            cantitatea ta.
-          </p>
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(260px,100%),1fr))] gap-4">
-            {products.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
-          </ul>
-        </section>
+        <LumberFinder types={lumberCatalog} />
+      ) : items.length > 0 ? (
+        <CatalogBrowserFromUrl
+          key={canonical}
+          items={items}
+          scopeLabel={category.title}
+          nav={nav}
+          showCategory={children.length > 0}
+          searchAllHref="/catalog"
+          phone={phones[0] ?? null}
+        />
       ) : (
         <section className="flex flex-col items-start gap-4 rounded-lg border border-line bg-white p-6 sm:p-10">
           <h2 className="text-2xl font-bold">Catalogul online pentru {category.title.toLowerCase()} e în lucru</h2>

@@ -15,10 +15,12 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 
 import { ContactSection } from '@/components/site/ContactSection'
+import { JsonLd } from '@/components/site/JsonLd'
 import { Button } from '@/components/ui/button'
-import { telHref, toE164 } from '@/lib/contact'
+import { telHref } from '@/lib/contact'
 import { countLabel, formatSection, formatVolume, pieceVolumeM3 } from '@/lib/lumber'
 import { getHomeBrands, getPhones, getSiteSettings, getTopCategories } from '@/lib/site'
+import { businessJsonLd } from '@/lib/structured-data'
 import type { Media } from '@/payload-types'
 
 // Pagina e statică; se regenerează la modificări din admin (hook-uri) și, de siguranță, din oră în oră.
@@ -57,26 +59,9 @@ export default async function HomePage() {
   const lumberCategory = categories.find((category) => category.slug === 'cherestea')
   const otherCategories = categories.filter((category) => category.slug !== 'cherestea')
 
-  const jsonLd = {
-    '@context': 'https://schema.org',
-    '@type': 'HardwareStore',
-    name: 'Mateka Pro Distribution',
-    url: process.env.NEXT_PUBLIC_SERVER_URL,
-    image: `${process.env.NEXT_PUBLIC_SERVER_URL ?? ''}/images/depozit-curte.jpg`,
-    telephone: phones.map(toE164),
-    foundingDate: '2014',
-    address: {
-      '@type': 'PostalAddress',
-      streetAddress: 'Str. Taberei 47',
-      addressLocality: 'Tulcea',
-      postalCode: '820237',
-      addressCountry: 'RO',
-    },
-  }
-
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <JsonLd data={businessJsonLd(settings, phones)} />
 
       {/* Hero */}
       <section className="flex flex-wrap bg-ink text-paper">

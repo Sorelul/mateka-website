@@ -2,9 +2,12 @@ import type { Metadata } from 'next'
 import { Barlow, Barlow_Condensed } from 'next/font/google'
 import React from 'react'
 
+import { Analytics } from '@/components/site/Analytics'
+import { CookieBanner } from '@/components/site/CookieBanner'
 import { SiteFooter } from '@/components/site/SiteFooter'
 import { SiteHeader } from '@/components/site/SiteHeader'
 import { getPhones, getSiteSettings, getTopCategories } from '@/lib/site'
+import { baseOpenGraph, DEFAULT_SHARE_IMAGE } from '@/lib/structured-data'
 
 import './styles.css'
 
@@ -31,12 +34,21 @@ export const metadata: Metadata = {
   },
   description:
     'Depozit de cherestea în Tulcea: scândură, riglă, șipcă și dulap la bucată, cu preț pe m³. Materiale de construcții și finisaje. Fă lista online și primești oferta.',
-  openGraph: {
-    locale: 'ro_RO',
-    siteName: 'Mateka Pro Distribution',
-    type: 'website',
+  openGraph: { ...baseOpenGraph, images: [DEFAULT_SHARE_IMAGE] },
+  // Același fișier și pentru admin (vezi payload.config.ts): o adresă fixă, fără hash.
+  icons: {
+    icon: [{ url: '/favicon.svg', type: 'image/svg+xml' }],
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180' }],
   },
 }
+
+// Statisticile pornesc doar dacă au ID în .env și doar după acordul vizitatorului.
+const GA_ID = process.env.NEXT_PUBLIC_GA_ID?.trim() || undefined
+const CLARITY_ID = process.env.NEXT_PUBLIC_CLARITY_ID?.trim() || undefined
+const TRACKING_TOOLS = [GA_ID && 'Google Analytics', CLARITY_ID && 'Microsoft Clarity'].filter(
+  (tool): tool is string => Boolean(tool),
+)
+const HAS_TRACKING = TRACKING_TOOLS.length > 0
 
 export default async function FrontendLayout({ children }: { children: React.ReactNode }) {
   const [settings, categories] = await Promise.all([getSiteSettings(), getTopCategories()])
@@ -47,7 +59,9 @@ export default async function FrontendLayout({ children }: { children: React.Rea
       <body className="text-[17px] leading-normal">
         <SiteHeader settings={settings} phones={phones} categories={categories} />
         <main id="continut">{children}</main>
-        <SiteFooter settings={settings} phones={phones} categories={categories} />
+        <SiteFooter settings={settings} phones={phones} categories={categories} showCookieSettings={HAS_TRACKING} />
+        <Analytics gaId={GA_ID} clarityId={CLARITY_ID} />
+        {HAS_TRACKING && <CookieBanner tools={TRACKING_TOOLS} />}
       </body>
     </html>
   )

@@ -8,6 +8,7 @@ import { notFound, permanentRedirect } from 'next/navigation'
 import { ProductCard } from '@/components/catalog/ProductCard'
 import { ProductGallery } from '@/components/catalog/ProductGallery'
 import { AddToQuote } from '@/components/quote/AddToQuote'
+import { JsonLd } from '@/components/site/JsonLd'
 import { Button } from '@/components/ui/button'
 import {
   asMedia,
@@ -16,13 +17,14 @@ import {
   getCategoryBySlug,
   getProductByLegacySlug,
   getProductBySlug,
-  getProductsInCategories,
   productPath,
 } from '@/lib/catalog'
+import { getCatalogItems } from '@/lib/catalog-items'
 import { telHref } from '@/lib/contact'
 import { formatDecimal, formatSection, lumberTypeLabel } from '@/lib/lumber'
 import { availabilityText, formatPrice, PRICE_UNIT_LABEL, visiblePrice } from '@/lib/product-labels'
 import { getPhones, getSiteSettings } from '@/lib/site'
+import { baseOpenGraph, breadcrumbJsonLd, productJsonLd } from '@/lib/structured-data'
 import type { Brand, Category, Media } from '@/payload-types'
 
 export const revalidate = 3600
@@ -50,7 +52,7 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
       plainText(product.shortDescription) ||
       `${product.title} la depozitul Mateka Pro Distribution din Tulcea. Cere ofertă online sau sună-ne.`,
     alternates: { canonical: productPath(product) },
-    openGraph: image?.url ? { images: [{ url: image.url, alt: image.alt }] } : undefined,
+    openGraph: image?.url ? { ...baseOpenGraph, images: [{ url: image.url, alt: image.alt }] } : undefined,
   }
 }
 
@@ -83,11 +85,32 @@ export default async function ProductPage({ params }: { params: Promise<Params> 
     .filter((image): image is Media => Boolean(image?.url))
 
   const related = category
-    ? (await getProductsInCategories([category.id])).filter((item) => item.id !== product.id).slice(0, 4)
+    ? (await getCatalogItems()).filter((item) => item.categoryId === category.id && item.id !== product.id).slice(0, 4)
     : []
+
+  const path = productPath(product)
+  const breadcrumb = [
+    { name: 'Acasă', path: '/' },
+    { name: 'Catalog', path: '/catalog' },
+    ...(categoryData?.parent ? [{ name: categoryData.parent.title, path: categoryPath(categoryData.parent) }] : []),
+    ...(categoryData ? [{ name: categoryData.category.title, path: categoryPath(categoryData.category) }] : []),
+    { name: product.title, path },
+  ]
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-12 px-4 pt-6 pb-20 sm:px-6 lg:px-8">
+      <JsonLd data={breadcrumbJsonLd(breadcrumb)} />
+      <JsonLd
+        data={productJsonLd({
+          product,
+          path,
+          price,
+          imageUrls: gallery.map((image) => image.url),
+          categoryTitle: category?.title,
+          brandName: brand?.name,
+          description: plainText(product.shortDescription, 500),
+        })}
+      />
       <nav aria-label="Navigare" className="flex flex-wrap gap-1.5 text-[15px] text-muted-foreground">
         <Link href="/" className="hover:underline">
           Acasă
@@ -234,9 +257,9 @@ export default async function ProductPage({ params }: { params: Promise<Params> 
           <h2 id="similare" className="display text-4xl">
             Din aceeași categorie
           </h2>
-          <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(240px,100%),1fr))] gap-4">
+          <ul className="grid grid-cols-1 border-t border-line sm:grid-cols-2 sm:gap-4 sm:border-t-0 lg:grid-cols-4">
             {related.map((item) => (
-              <ProductCard key={item.id} product={item} />
+              <ProductCard key={item.id} item={item} />
             ))}
           </ul>
         </section>

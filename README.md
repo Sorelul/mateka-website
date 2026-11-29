@@ -25,7 +25,8 @@ Importul citește API-ul public al site-ului vechi. Se poate rula din nou: produ
 | URL | Ce e |
 |---|---|
 | `/` | Prima pagină |
-| `/catalog`, `/catalog/<categorie>`, `/catalog/<părinte>/<copil>` | Catalogul; aceleași adrese ca pe site-ul vechi |
+| `/catalog` | Căutarea în tot catalogul (`?q=…`) și categoriile; antetul site-ului caută tot aici |
+| `/catalog/<categorie>`, `/catalog/<părinte>/<copil>` | Categoriile, cu căutare, subcategorii și filtre; aceleași adrese ca pe site-ul vechi. La cherestea: căutare după tip, grosime, lățime, lungime |
 | `/produs/<slug>` | Pagina de produs; slug-urile vechi rămân, cele 53 de cherestea vechi redirecționează spre cele 22 noi (`legacySlugs`) |
 | `/oferta` | Cererea de ofertă: cherestea pe dimensiuni + produse adăugate din catalog + poză cu lista |
 | `/contact`, `/sitemap.xml`, `/robots.txt` | |
@@ -47,6 +48,11 @@ La prima intrare în `/admin` îți creezi contul de administrator.
 | `src/hooks/computeQuoteRequest.ts` | La salvarea unei cereri: completează rândurile adăugate de mână și recalculează volumele și totalurile |
 | `src/endpoints/quoteOffer.ts`, `src/components/admin/QuoteOfferPanel.tsx` | Panoul „Trimite oferta” din admin și endpoint-ul lui |
 | `src/lib/email-html.ts` | Piesele de HTML comune tuturor emailurilor |
+| `src/components/catalog/`, `src/lib/catalog-items.ts`, `src/lib/search.ts`, `src/lib/catalog-filters.ts` | Listările: cardurile, căutarea (fără diacritice, cu dimensiuni și plurale), filtrele care apar singure din date |
+| `src/lib/analytics.ts`, `src/lib/consent.ts`, `src/components/site/Analytics.tsx`, `CookieBanner.tsx` | Statisticile și acordul pentru cookie-uri |
+| `src/lib/structured-data.ts` | Datele structurate pentru Google (firma, breadcrumbs, produsele cu preț) |
+| `src/components/admin/` | Adminul: navigarea cu iconițe, cifrele de pe panou, logo-ul, panoul de ofertă, rezumatele clientului |
+| `src/collections/Customers.ts`, `src/lib/customers.ts`, `src/hooks/linkQuoteCustomer.ts` | Clienții și recunoașterea lor din cereri |
 | `src/seed/` | Datele preluate de pe site-ul vechi |
 
 ## Emailuri
@@ -89,6 +95,81 @@ Ca un „Reply” la ofertă să ajungă la cineva, completează emailul de cont
 1. Trimite o ofertă reală pe o adresă de test și verifică emailul primit.
 2. Pune temporar o cheie Resend greșită, trimite încă o ofertă și verifică că cererea nu trece pe „Ofertă trimisă”.
 
+## Clienți
+
+Fiecare cerere de ofertă se leagă singură de un client (*Vânzări → Clienți*), ca să vezi dacă omul a mai cerut și ce:
+
+| Ce se potrivește | Ce se întâmplă |
+|---|---|
+| Telefonul (oricum ar fi scris: 0722…, +40 722…) | aceeași persoană: cererea se leagă de client, iar un email nou se adaugă la el |
+| Doar emailul | se leagă, dar cererea apare „de verificat” (adresele se împart în familie sau la birou) |
+| Telefonul la un client, emailul la altul | se leagă de cel cu telefonul, „de verificat” |
+| Nimic | client nou, creat din cerere |
+
+IP-ul și numele nu se folosesc: pe rețelele mobile mulți oameni au același IP, iar numele au greșeli și omonime. Legătura se poate schimba din câmpul „Client” al cererii; când o schimbi de mână, marcajul dispare.
+
+Pagina clientului are tab-urile Detalii (tip, firmă, CUI, telefoane, emailuri, adresă, etichete) · Cereri · Note (cu autor și dată, completate singure) · Fișiere. Fișierele sunt private, în `uploads/customer-files`. În dreapta stă rezumatul: câte cereri, prima și ultima, oferte trimise, câștigate și valoarea lor. Pe cerere apare „A 3-a cerere din 5”, cu link spre client.
+
+Numerele (cereri, ultima cerere, a câta cerere) se calculează la citire, nu se țin în câmpuri care s-ar strica la ștergeri sau mutări.
+
+Cererile fără client (de dinainte sau dintr-un import) se leagă cu:
+
+```bash
+npm run customers:link
+```
+
+**Clienții dublați** se unesc din pagina clientului păstrat („Client dublat?” în dreapta). Panoul arată clienții cu același nume și caută după nume, telefon sau email. La unire, totul se face într-o singură tranzacție:
+
+- cererile, telefoanele, emailurile, etichetele, notele și fișierele dublurii trec la clientul păstrat;
+- firma, CUI-ul și adresa se completează unde lipsesc;
+- se adaugă o notă despre unire;
+- dublura se șterge.
+
+Urmează, separat: roluri pentru utilizatori și cât timp se păstrează datele (întrebare pentru proprietar). Un client șters se recreează la următoarea salvare a unei cereri a lui, dacă cererea mai există.
+
+## Pagini de eroare și iconițe
+
+- **Adresele inexistente:** primesc pagina 404 a site-ului, cu căutare, categorii și telefon, și se raportează în statistici ca `page_not_found` (așa se văd linkurile stricate). Asta include și adresele care nu se potrivesc cu nicio rută, prin `src/app/(frontend)/[...rest]`.
+- **Erorile de server:** arată „Ceva n-a mers”, cu „Încearcă din nou”, și se raportează ca `page_error`.
+- **Iconițe:** favicon-ul (`public/favicon.svg`) e o pânză de fierăstrău, ca în logo, și îl folosește și adminul. `/apple-touch-icon.png` se desenează din același fișier.
+
+## Statistici (GA4 + Microsoft Clarity)
+
+Scripturile se încarcă doar dacă au ID în `.env` (`NEXT_PUBLIC_GA_ID`, `NEXT_PUBLIC_CLARITY_ID`) și doar după ce vizitatorul apasă „Accept” în bannerul de cookie-uri. „Refuz” e la fel de vizibil, iar alegerea se schimbă din „Setări cookie-uri”, jos în pagină. GA4 pornește cu reclamele refuzate (Consent Mode v2).
+
+Evenimentele trimise, ca să se vadă ce caută și ce vor oamenii:
+
+| Eveniment | Când | Parametri |
+|---|---|---|
+| `search` | o căutare în catalog (după o pauză în scris) | `search_term`, `results_count` (0 = n-a găsit nimic), `search_scope` |
+| `catalog_filter`, `lumber_filter` | un filtru bifat | `filter`, `value` |
+| `add_to_quote` | un produs pus în cerere din listare | `item_id`, `item_name`, `item_category`, `source` |
+| `generate_lead` | cererea de ofertă trimisă | `form`, `summary` |
+| `quote_error` | formularul a refuzat cererea | `message` |
+| `contact_click` | clic pe telefon sau WhatsApp, oriunde pe site | `method`, `page` |
+
+În GA4, după lansare:
+
+1. Marchează `generate_lead` și `contact_click` ca „key events”.
+2. Înregistrează ca dimensiuni personalizate (Admin → Custom definitions): `search_term`, `search_scope`, `item_name`, `method`, `source`. Înregistrează `results_count` ca metrică personalizată.
+
+În Clarity, aceleași evenimente filtrează înregistrările (de exemplu: sesiunile cu o căutare fără rezultate).
+
+Banner-ul trebuie să trimită spre politica de cookie-uri când există pagina (e pe lista dinaintea lansării).
+
+ID-urile `NEXT_PUBLIC_*` intră în cod la build: pe Plesk trebuie puse în variabilele de mediu înainte de `npm run build`, nu doar înainte de pornire. Formularul de ofertă e mascat în Clarity (`data-clarity-mask`), ca înregistrările să nu arate numele, telefonul sau adresa clientului.
+
+## SEO
+
+- **Date structurate:**
+  - firma (HardwareStore: adresă, telefoane) pe prima pagină și pe Contact;
+  - breadcrumbs pe catalog și produse;
+  - Product cu ofertă doar la produsele cu preț afișat, ca Google să nu raporteze erori pentru cele „la cerere”.
+- **Imagini la share:** fiecare categorie și produs are imaginea lui, iar restul paginilor au poza depozitului.
+- **`robots.txt`:** blochează `/admin` și `/api`, dar lasă `/api/media/file/` (pozele produselor).
+- **Căutările (`?q=`):** au canonical spre pagina fără parametri.
+- **La lansare:** verifică domeniul în Google Search Console, trimite `/sitemap.xml` și verifică paginile cu Rich Results Test.
+
 ## Limite anti-spam
 
 Ca formularul de ofertă să nu poată fi folosit pentru spam (`src/lib/quote-limits.ts`):
@@ -116,13 +197,19 @@ Local, limita se aplică și pe `localhost`. După multe cereri de test, șterge
 
 ## Baza de date și migrări
 
-În dezvoltare, Payload sincronizează schema automat (push). Înainte de primul deploy și după fiecare schimbare de schemă:
+În dezvoltare, Payload sincronizează schema automat (push). Migrările din `src/migrations/` sunt pentru server: acolo, cele care n-au rulat încă rulează la pornire (`prodMigrations` în `payload.config.ts`), deci o bază nouă (staging, producție) se creează singură, cu toate tabelele.
+
+După fiecare schimbare de schemă (câmp nou, colecție nouă), înainte de deploy:
 
 ```bash
 npm run payload migrate:create nume-scurt
 ```
 
-Nu rula `migrate` pe baza locală (amestecă push cu migrări). În producție migrările rulează la pornire (`prodMigrations`, de configurat la primul deploy).
+Prima migrare, `20261128_230729_initial`, creează tot. Câteva reguli:
+
+- **Pe baza locală nu rula `migrate`:** ea e făcută prin push, iar comanda ar încerca să creeze din nou tabelele.
+- **Build și pornire de producție pe calculatorul tău:** folosește `npm run build:local` și `npm run start:local`. Ele sar migrările (`SKIP_PROD_MIGRATIONS=1`). Un `npm run build` simplu ar încerca să ruleze migrările pe baza locală, iar Payload s-ar opri cu întrebarea „data loss will occur, proceed?”. Răspunsul e mereu **nu**. `npm run build` și `npm start` sunt pentru server.
+- **Datele de pe site-ul vechi:** pe server se aduc după prima pornire, cu `npm run seed` și `npm run import:old-site`.
 
 ## Teste
 

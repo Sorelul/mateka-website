@@ -1,7 +1,9 @@
 import type { Metadata } from 'next'
 
 import { ContactSection } from '@/components/site/ContactSection'
+import { JsonLd } from '@/components/site/JsonLd'
 import { getPhones, getSiteSettings } from '@/lib/site'
+import { breadcrumbJsonLd, businessJsonLd } from '@/lib/structured-data'
 
 export const revalidate = 3600
 
@@ -13,5 +15,17 @@ export const metadata: Metadata = {
 
 export default async function ContactPage() {
   const settings = await getSiteSettings()
-  return <ContactSection settings={settings} phones={getPhones(settings)} headingLevel="h1" title="Contact" />
+  const phones = getPhones(settings)
+  return (
+    <>
+      <JsonLd data={businessJsonLd(settings, phones)} />
+      <JsonLd
+        data={breadcrumbJsonLd([
+          { name: 'Acasă', path: '/' },
+          { name: 'Contact', path: '/contact' },
+        ])}
+      />
+      <ContactSection settings={settings} phones={phones} headingLevel="h1" title="Contact" />
+    </>
+  )
 }

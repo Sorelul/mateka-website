@@ -10,6 +10,7 @@ import { revalidateGlobalAfterChange } from '@/lib/revalidate'
 export const SiteSettings: GlobalConfig = {
   slug: 'site-settings',
   label: 'Setări site',
+  admin: { group: 'Administrare' },
   access: {
     read: anyone,
   },

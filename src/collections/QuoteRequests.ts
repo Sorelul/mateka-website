@@ -2,6 +2,7 @@ import type { CollectionConfig } from 'payload'
 
 import { quoteOfferEndpoints } from '../endpoints/quoteOffer'
 import { computeQuoteRequest } from '../hooks/computeQuoteRequest'
+import { linkQuoteCustomer } from '../hooks/linkQuoteCustomer'
 
 /** Câmpuri scrise doar de endpoint-ul care trimite oferta; formularul din admin nu le poate schimba. */
 const writtenBySendOffer = { update: () => false }
@@ -16,11 +17,11 @@ export const QuoteRequests: CollectionConfig = {
   labels: { singular: 'Cerere de ofertă', plural: 'Cereri de ofertă' },
   admin: {
     useAsTitle: 'name',
-    defaultColumns: ['name', 'phone', 'status', 'totalPieces', 'totalVolumeM3', 'createdAt'],
-    group: 'Cereri',
+    defaultColumns: ['name', 'customer', 'phone', 'status', 'totalVolumeM3', 'createdAt'],
+    group: 'Vânzări',
   },
   defaultSort: '-createdAt',
-  hooks: { beforeChange: [computeQuoteRequest] },
+  hooks: { beforeChange: [linkQuoteCustomer, computeQuoteRequest] },
   endpoints: quoteOfferEndpoints,
   fields: [
     {
@@ -37,6 +38,28 @@ export const QuoteRequests: CollectionConfig = {
         { label: 'Pierdută', value: 'lost' },
       ],
       admin: { position: 'sidebar' },
+    },
+    {
+      name: 'customer',
+      type: 'relationship',
+      relationTo: 'customers',
+      label: 'Client',
+      index: true,
+      admin: {
+        position: 'sidebar',
+        description: 'Se alege singur după telefon (sau email). Dacă e greșit, schimbă-l aici.',
+      },
+    },
+    {
+      name: 'customerReview',
+      type: 'text',
+      label: 'De verificat',
+      admin: { position: 'sidebar', readOnly: true, condition: (data) => Boolean(data?.customerReview) },
+    },
+    {
+      name: 'customerSummary',
+      type: 'ui',
+      admin: { position: 'sidebar', components: { Field: '/components/admin/RequestCustomer#RequestCustomer' } },
     },
     {
       type: 'row',

@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "build": "cross-env NODE_OPTIONS=\"--no-deprecation --max-old-space-size=4096\" next build",
+    "build:local": "cross-env SKIP_PROD_MIGRATIONS=1 NODE_OPTIONS=\"--no-deprecation --max-old-space-size=4096\" next build",
+    "start:local": "cross-env SKIP_PROD_MIGRATIONS=1 NODE_OPTIONS=--no-deprecation next start",
     "dev": "cross-env NODE_OPTIONS=--no-deprecation next dev",
     "devsafe": "rm -rf .next && cross-env NODE_OPTIONS=--no-deprecation next dev",
     "generate:importmap": "cross-env NODE_OPTIONS=--no-deprecation payload generate:importmap",
@@ -18,7 +20,8 @@
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
     "seed": "cross-env NODE_OPTIONS=--no-deprecation payload run ./src/seed/index.ts",
-    "import:old-site": "cross-env NODE_OPTIONS=--no-deprecation payload run ./src/seed/import-old-site.ts"
+    "import:old-site": "cross-env NODE_OPTIONS=--no-deprecation payload run ./src/seed/import-old-site.ts",
+    "customers:link": "cross-env NODE_OPTIONS=--no-deprecation payload run ./src/seed/link-customers.ts"
   },
   "dependencies": {
     "@payloadcms/db-postgres": "3.94.2",
