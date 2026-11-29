@@ -2,7 +2,9 @@
  * Datele structurate (schema.org, JSON-LD) din care Google înțelege ce e pe pagină: firma (adresă,
  * telefoane), drumul până la pagină (breadcrumbs) și produsele cu preț afișat.
  */
-import type { Product, SiteSetting } from '@/payload-types'
+import type { SiteProduct } from '@mateka/core/site/catalog'
+import type { PublicSiteSettings } from '@mateka/core/site/settings'
+import type { Availability } from '@mateka/db/values'
 
 import { toE164 } from './contact'
 
@@ -25,7 +27,7 @@ export const DEFAULT_SHARE_IMAGE = { url: '/images/depozit-curte.jpg', alt: 'Dep
 /** Același @id leagă firma de oriunde apare (prima pagină, contact, ofertele produselor). */
 export const BUSINESS_ID = `${SITE_URL}/#firma`
 
-export const businessJsonLd = (settings: SiteSetting, phones: string[]) => ({
+export const businessJsonLd = (settings: PublicSiteSettings, phones: string[]) => ({
   '@context': 'https://schema.org',
   '@type': 'HardwareStore',
   '@id': BUSINESS_ID,
@@ -59,34 +61,31 @@ export const breadcrumbJsonLd = (items: { name: string; path: string }[]) => ({
   })),
 })
 
-const AVAILABILITY_SCHEMA: Record<Product['availability'], string> = {
+const AVAILABILITY_SCHEMA: Record<Availability, string> = {
   in_stock: 'https://schema.org/InStock',
   on_order: 'https://schema.org/BackOrder',
   on_request: 'https://schema.org/InStoreOnly',
 }
 
 /**
- * Produsul, doar când are preț afișat: Google cere un preț (sau recenzii) pentru fișele de produs,
- * iar la produsele „la cerere” ar raporta erori în Search Console.
+ * Produsul, doar când are preț afișat (`product.price`, care există doar la „Preț afișat”): Google cere
+ * un preț (sau recenzii) pentru fișele de produs, iar la produsele „la cerere” ar raporta erori în
+ * Search Console. La „Cere ofertă” nu se scrie nimic, deci nici un preț.
  */
 export const productJsonLd = ({
   product,
   path,
-  price,
   imageUrls,
   categoryTitle,
-  brandName,
   description,
 }: {
-  product: Product
+  product: SiteProduct
   path: string
-  price: number | null
   imageUrls: string[]
   categoryTitle?: string | null
-  brandName?: string | null
   description?: string
 }) => {
-  if (price === null) return null
+  if (!product.price) return null
   return {
     '@context': 'https://schema.org',
     '@type': 'Product',
@@ -96,11 +95,11 @@ export const productJsonLd = ({
     description,
     sku: product.sku || undefined,
     category: categoryTitle || undefined,
-    brand: brandName ? { '@type': 'Brand', name: brandName } : undefined,
+    brand: product.brand ? { '@type': 'Brand', name: product.brand.name } : undefined,
     offers: {
       '@type': 'Offer',
       url: absoluteUrl(path),
-      price: price.toFixed(2),
+      price: (product.price.bani / 100).toFixed(2),
       priceCurrency: 'RON',
       availability: AVAILABILITY_SCHEMA[product.availability],
       seller: { '@id': BUSINESS_ID },

@@ -5,17 +5,17 @@ import Link from 'next/link'
 import { QuoteListLink } from '@/components/quote/QuoteListLink'
 import { Button } from '@/components/ui/button'
 import { telHref, whatsappHref } from '@/lib/contact'
-import type { Category, SiteSetting } from '@/payload-types'
+import type { PublicSiteSettings } from '@/lib/site'
 
 type Props = {
-  settings: SiteSetting
+  settings: PublicSiteSettings
   phones: string[]
-  categories: Category[]
+  categories: { id: number; slug: string; title: string }[]
 }
 
 export function SiteHeader({ settings, phones, categories }: Props) {
   const mainPhone = phones[0]
-  const firstHoursLine = settings.openingHours?.split('\n')[0]
+  const firstHoursLine = settings.openingHours[0]
 
   return (
     <>

@@ -4,8 +4,8 @@
  * disponibilitatea, prețul afișat și caracteristicile (din câmpul „Caracteristici” al produsului)
  * apar singure pe măsură ce se completează în admin sau prin importuri.
  */
-import type { CatalogItem } from './catalog-items'
-import { AVAILABILITY_LABEL } from './product-labels'
+import type { CatalogItem } from './catalog-mapping'
+import { AVAILABILITY_LABEL } from './product-display'
 import { normalizeSearch } from './search'
 
 export type FacetOption = { value: string; label: string }

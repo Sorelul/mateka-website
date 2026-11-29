@@ -20,6 +20,7 @@
     "./services/home": "./src/services/home.ts",
     "./services/*": "./src/services/*.ts",
     "./forms/*": "./src/forms/*.ts",
+    "./site/*": "./src/site/*.ts",
     "./html": "./src/html.ts"
   },
   "scripts": {

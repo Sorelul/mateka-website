@@ -42,7 +42,10 @@ La prima intrare în `/admin` îți creezi contul. Primul cont e administrator; 
 | `src/collections/` | Produse, categorii, branduri, furnizori, cereri de ofertă, atașamente, imagini, utilizatori |
 | `src/globals/SiteSettings.ts` | Telefoane, adresă, program, termene: editabile din admin, câmpurile goale nu apar pe site |
 | `src/app/(frontend)/` | Site-ul public (Tailwind + shadcn, direcția vizuală „Atelier”) |
-| `src/app/(frontend)/oferta/` | Cererea de ofertă: formular client + server action care recalculează volumele și salvează cererea |
+| `src/app/(frontend)/oferta/` | Cererea de ofertă: formularul și server action-ul subțire peste `submitSiteQuote` (`@mateka/core/services/requests-site`), care verifică, recalculează din bază și salvează cererea în baza nouă |
+| `src/lib/new-db.ts`, `src/lib/catalog.ts`, `src/lib/site.ts` | Citirile din baza nouă (`NEW_DATABASE_URL`, `@mateka/core/site/*`), în cache-ul Next cu etichetele `catalog` și `site-settings` |
+| `src/app/poze/[id]`, `src/app/api/media/file/[name]` | Pozele publice după `files.id` (din `STORAGE_DIR`) și adresele vechi din Payload, care trimit (301) la ele |
+| `src/app/api/revalidate` | Anunțul semnat al adminului după o schimbare (`REVALIDATE_SECRET`) |
 | `src/lib/quote-list.ts` | Produsele adăugate în cerere, ținute în browser (doar id + cantitate contează; serverul caută restul) |
 | `src/seed/import-old-site.ts` | Importul de pe site-ul vechi |
 | `src/lib/lumber.ts` | Tipuri de cherestea, formatare (2,5 × 15 cm, 0,300 m³), calcul volum |
@@ -50,7 +53,7 @@ La prima intrare în `/admin` îți creezi contul. Primul cont e administrator; 
 | `src/hooks/computeQuoteRequest.ts` | La salvarea unei cereri: completează rândurile adăugate de mână și recalculează volumele și totalurile |
 | `src/endpoints/quoteOffer.ts`, `src/components/admin/QuoteOfferPanel.tsx` | Panoul „Trimite oferta” din admin și endpoint-ul lui |
 | `src/lib/email-html.ts` | Piesele de HTML comune tuturor emailurilor |
-| `src/components/catalog/`, `src/lib/catalog-items.ts`, `src/lib/search.ts`, `src/lib/catalog-filters.ts` | Listările: cardurile, căutarea (fără diacritice, cu dimensiuni și plurale), filtrele care apar singure din date |
+| `src/components/catalog/`, `src/lib/catalog-items.ts`, `src/lib/catalog-mapping.ts`, `src/lib/search.ts`, `src/lib/catalog-filters.ts` | Listările: cardurile, căutarea (fără diacritice, cu dimensiuni și plurale), filtrele care apar singure din date |
 | `src/lib/analytics.ts`, `src/lib/consent.ts`, `src/components/site/Analytics.tsx`, `CookieBanner.tsx` | Statisticile și acordul pentru cookie-uri |
 | `src/lib/structured-data.ts` | Datele structurate pentru Google (firma, breadcrumbs, produsele cu preț) |
 | `src/components/admin/` | Adminul: navigarea cu iconițe, cifrele de pe panou, logo-ul, panoul de ofertă, rezumatele clientului |
@@ -70,7 +73,7 @@ Emailurile pleacă prin [Resend](https://resend.com). Pentru producție:
 1. Cont Resend și domeniul `matekaprodistribution.ro` verificat (Resend dă câteva înregistrări DNS de adăugat).
 2. În `.env`: `RESEND_API_KEY`, iar opțional `EMAIL_FROM_ADDRESS` și `EMAIL_FROM_NAME` (implicit `cereri@matekaprodistribution.ro`, „Mateka Pro Distribution”). Adresa „de la” nu trebuie să fie o căsuță reală.
 
-Fără cheie (local), emailurile nu pleacă: Payload scrie în consolă doar cui ar fi fost trimise. Șabloanele sunt în `src/lib/quote-emails.ts`. Dacă trimiterea eșuează, cererea rămâne salvată în admin, iar eroarea apare în log.
+Emailurile cererilor de pe site se pun în coada `outbox`, în aceeași tranzacție cu cererea, și pleacă imediat după răspuns (`deliverOutbox`); ce nu pleacă atunci reîncearcă `npm run outbox:drain`. Fără cheie (local), emailurile nu pleacă și rămân în coadă. Șabloanele sunt în `@mateka/core/services/requests-emails`.
 
 Planul gratuit Resend are 100 de emailuri pe zi (fiecare destinatar se numără separat, ziua e în UTC). Dacă depozitul primește mai multe cereri, e nevoie de un plan plătit.
 
@@ -193,18 +196,18 @@ ID-urile `NEXT_PUBLIC_*` intră în cod la build: pe Plesk trebuie puse în vari
   - breadcrumbs pe catalog și produse;
   - Product cu ofertă doar la produsele cu preț afișat, ca Google să nu raporteze erori pentru cele „la cerere”.
 - **Imagini la share:** fiecare categorie și produs are imaginea lui, iar restul paginilor au poza depozitului.
-- **`robots.txt`:** blochează `/admin` și `/api`, dar lasă `/api/media/file/` (pozele produselor).
+- **`robots.txt`:** blochează `/admin` și `/api`, dar lasă `/api/media/file/` (adresele vechi ale pozelor, care trimit la `/poze/<id>`).
 - **Căutările (`?q=`):** au canonical spre pagina fără parametri.
 - **La lansare:** verifică domeniul în Google Search Console, trimite `/sitemap.xml` și verifică paginile cu Rich Results Test.
 
 ## Limite anti-spam
 
-Ca formularul de ofertă să nu poată fi folosit pentru spam (`src/lib/quote-limits.ts`):
+Ca formularul de ofertă să nu poată fi folosit pentru spam (`QUOTE_LIMITS` din `@mateka/core/forms/requests`, aplicate de serviciul cererilor):
 
 - **Pe IP:** cel mult 10 cereri pe oră și 20 pe zi. Peste, formularul arată o eroare și nu salvează nimic.
 - **Confirmarea către client:** cel mult 2 pe zi la aceeași adresă, 10 pe oră și 30 pe zi în total. Peste, cererea se salvează și depozitul e anunțat; doar confirmarea nu mai pleacă, iar în log apare un avertisment.
 
-Pe cerere se salvează amprenta IP-ului (HMAC cu `PAYLOAD_SECRET`), nu IP-ul în clar. Trebuie menționată în politica de confidențialitate.
+Pe cerere se salvează amprenta IP-ului (HMAC cu `QUOTE_IP_SECRET`, `src/lib/client-ip.ts`), nu IP-ul în clar. Fără `QUOTE_IP_SECRET`, limita merge cu o cheie aleatoare a procesului (se pierde la repornire), iar în producție fiecare cerere scrie o eroare în log. Trebuie menționată în politica de confidențialitate.
 
 IP-ul se citește din `X-Forwarded-For`, ultima valoare (cea pusă de nginx pe Plesk). Altfel se setează `CLIENT_IP_HEADER` în `.env`, de exemplu `cf-connecting-ip` dacă site-ul ajunge în spatele Cloudflare. **La primul deploy (staging):**
 
@@ -216,7 +219,7 @@ Local, limita se aplică și pe `localhost`. După multe cereri de test, șterge
 
 ## Reguli de business
 
-- **Cheresteaua nu are preț pe site.** Se vinde la bucată, prețul se face pe m³ după cantitate. Un hook forțează `saleMode = quote` pentru produsele de tip cherestea.
+- **Prețul pe site:** doar la produsele cu „Preț afișat” (`saleMode = 'price'`), inclusiv cheresteaua, dacă așa e ales în admin. La „Cere ofertă” prețul din admin e intern (punct de plecare pentru ofertă): nu se citește deloc în paginile publice, deci nu apare nici în HTML, nici în JSON-LD, nici în datele trimise browserului. Categoria de cherestea e recunoscută după slug-ul `cherestea`.
 - **Un produs de cherestea = tip + secțiune**, cu lungimile disponibile (ex.: „Scândură 2,5 × 15 cm”, 2/3/4/5 m). Lista oferă doar combinațiile care există.
 - **Cererile de ofertă** nu sunt accesibile prin API public; se creează doar din server action.
 - **Cereri care par incomplete:** dacă în cerere sunt cel mult 3 bucăți de cherestea și nimic altceva (fără produse, poză sau descriere), formularul întreabă „Doar atât îți trebuie?” înainte de trimitere, cu trei răspunsuri: „Da, doar atât”, „Nu, mai adaug” și „Nu știu cât îmi trebuie”. Ultimul deschide „Spune-ne ce construiești”, care e și la pasul 1, pentru oricine. O cerere poate avea doar descrierea, fără listă. Până la adminul nou, descrierea ajunge la începutul mesajului („Vrea ajutor cu lista. Ce construiește: …”, apare și în subiectul emailului către depozit), iar confirmarea ca „A confirmat în formular că vrea doar atât.” În statistici: evenimentul `quote_check` cu `choice` = `doar_atat`, `mai_adaug` sau `ajutor`.

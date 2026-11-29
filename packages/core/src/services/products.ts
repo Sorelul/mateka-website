@@ -54,7 +54,7 @@ import {
 } from '../forms/products'
 import { sanitizeProductHtml } from '../html'
 import { can } from '../permissions'
-import { likeContains, searchTerms, slugify } from '../search'
+import { searchTermPatterns, searchTerms, slugify } from '../search'
 import {
   conflict,
   fail,
@@ -496,7 +496,10 @@ const toListItem = ({ categoryTitle, parentCategoryTitle, archivedAt, ...row }: 
 
 const listConditions = (db: DbOrTx, filters: ProductListFilters): SQL | undefined => {
   const conditions: SQL[] = []
-  for (const term of searchTerms(filters.search)) conditions.push(like(products.searchText, likeContains(term)))
+  // Fiecare cuvânt: oriunde, sau după rădăcină (pluralul și forma articulată: „pavele” găsește „Pavaj”).
+  for (const term of searchTerms(filters.search)) {
+    conditions.push(or(...searchTermPatterns(term).map((pattern) => like(products.searchText, pattern)))!)
+  }
   const categoryId = filters.categoryId === undefined || filters.categoryId === null || filters.categoryId === '' ? null : parseId(filters.categoryId)
   if (categoryId !== null) {
     conditions.push(

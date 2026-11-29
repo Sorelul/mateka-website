@@ -1,63 +1,66 @@
 import 'server-only'
 
+import {
+  getSiteProduct,
+  listHomeBrands,
+  listProductRedirects,
+  listSiteCategories,
+  listSiteProducts,
+} from '@mateka/core/site/catalog'
+import { unstable_cache } from 'next/cache'
 import { cache } from 'react'
 
-import type { Category, Media, Product } from '@/payload-types'
+import { withPaths, type CategoryView } from './catalog-mapping'
+import { CACHE_SECONDS, CACHE_TAGS, siteDb } from './new-db'
 
-import { getPayloadClient } from './payload'
+export { productPath, type CategoryView } from './catalog-mapping'
 
-const asCategory = (value: number | Category | null | undefined): Category | null =>
-  value && typeof value === 'object' ? value : null
+/**
+ * Citirile catalogului din baza nouă, ținute în cache-ul Next sub eticheta `catalog`: adminul o trimite
+ * la `/api/revalidate` după orice schimbare de produs, categorie, marcă sau poză. `cache` din React
+ * le citește o singură dată pe randare. Rezultatele sunt JSON (momentele ca text ISO).
+ * Prețul intern de la „Cere ofertă” nu e în ele: nu se citește deloc din bază (@mateka/core/site/catalog).
+ */
+const catalogCache = { tags: [CACHE_TAGS.catalog], revalidate: CACHE_SECONDS }
 
-export const asMedia = (value: number | Media | null | undefined): Media | null =>
-  value && typeof value === 'object' ? value : null
+const cachedCategories = unstable_cache(() => listSiteCategories(siteDb()), ['site-categories-v1'], catalogCache)
+const cachedProducts = unstable_cache(() => listSiteProducts(siteDb()), ['site-products-v1'], catalogCache)
+const cachedProduct = unstable_cache((slug: string) => getSiteProduct(siteDb(), slug), ['site-product-v1'], catalogCache)
+const cachedRedirects = unstable_cache(() => listProductRedirects(siteDb()), ['site-product-redirects-v1'], catalogCache)
+const cachedHomeBrands = unstable_cache(() => listHomeBrands(siteDb()), ['site-home-brands-v1'], catalogCache)
 
-/** URL-urile de categorie păstrează forma de pe site-ul vechi: /catalog/părinte/copil. */
-export const categoryPath = (category: Category): string => {
-  const parent = asCategory(category.parent)
-  return parent ? `/catalog/${parent.slug}/${category.slug}` : `/catalog/${category.slug}`
-}
+/** Toate categoriile, cu adresa fiecăreia. */
+export const getAllCategories = cache(async (): Promise<CategoryView[]> => withPaths(await cachedCategories()))
 
-export const productPath = (product: Pick<Product, 'slug'>): string => `/produs/${product.slug}`
-
-export const firstImage = (product: Pick<Product, 'images'>): Media | null => asMedia(product.images?.[0])
-
-export const getAllCategories = cache(async (): Promise<Category[]> => {
-  const payload = await getPayloadClient()
-  const { docs } = await payload.find({ collection: 'categories', depth: 1, limit: 500, pagination: false, sort: 'order' })
-  return docs
-})
+export const getTopCategories = cache(async (): Promise<CategoryView[]> =>
+  (await getAllCategories()).filter((category) => category.parentId === null),
+)
 
 export const getCategoryBySlug = cache(async (slug: string) => {
   const categories = await getAllCategories()
   const category = categories.find((item) => item.slug === slug)
   if (!category) return null
-  const children = categories.filter((item) => asCategory(item.parent)?.id === category.id)
-  return { category, parent: asCategory(category.parent), children }
+  const parent = category.parentId !== null ? (categories.find((item) => item.id === category.parentId) ?? null) : null
+  const children = categories.filter((item) => item.parentId === category.id)
+  return { category, parent, children }
 })
 
-export const getProductBySlug = cache(async (slug: string): Promise<Product | null> => {
-  const payload = await getPayloadClient()
-  const { docs } = await payload.find({
-    collection: 'products',
-    where: { slug: { equals: slug } },
-    depth: 2,
-    limit: 1,
-    overrideAccess: false,
-  })
-  return docs[0] ?? null
+/** Produsele care se văd pe site, după nume. */
+export const getCatalogProducts = cache(() => cachedProducts())
+
+/**
+ * Pagina produsului. Se caută întâi în lista produselor vizibile (deja în cache), ca o adresă greșită
+ * (roboți, linkuri stricate) să nu lase câte o intrare nouă în cache.
+ */
+export const getProductBySlug = cache(async (slug: string) => {
+  const exists = (await getCatalogProducts()).some((product) => product.slug === slug)
+  return exists ? cachedProduct(slug) : null
 })
 
-/** Produsul nou care preia o adresă de pe site-ul vechi (ex.: cheresteaua grupată pe secțiuni). */
-export const getProductByLegacySlug = cache(async (slug: string): Promise<Pick<Product, 'slug'> | null> => {
-  const payload = await getPayloadClient()
-  const { docs } = await payload.find({
-    collection: 'products',
-    where: { legacySlugs: { equals: slug } },
-    depth: 0,
-    limit: 1,
-    overrideAccess: false,
-    select: { slug: true },
-  })
-  return docs[0] ?? null
-})
+/** Slug-ul de acum al produsului care preia o adresă veche (/produs/<slug-vechi>); null dacă nu e. */
+export const getProductRedirect = cache(
+  async (oldSlug: string): Promise<string | null> =>
+    (await cachedRedirects()).find((redirect) => redirect.oldSlug === oldSlug)?.slug ?? null,
+)
+
+export const getHomeBrands = cache(() => cachedHomeBrands())

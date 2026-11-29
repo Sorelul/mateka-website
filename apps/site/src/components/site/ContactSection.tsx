@@ -4,10 +4,10 @@ import type { ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { telHref, whatsappHref } from '@/lib/contact'
-import type { SiteSetting } from '@/payload-types'
+import type { PublicSiteSettings } from '@/lib/site'
 
 type Props = {
-  settings: SiteSetting
+  settings: PublicSiteSettings
   phones: string[]
   headingLevel?: 'h1' | 'h2'
   title?: string
@@ -41,9 +41,9 @@ export function ContactSection({ settings, phones, headingLevel = 'h2', title = 
                 </a>
               </ContactItem>
             )}
-            {settings.openingHours && (
+            {settings.openingHours.length > 0 && (
               <ContactItem label="Program">
-                <span className="whitespace-pre-line">{settings.openingHours}</span>
+                <span className="whitespace-pre-line">{settings.openingHours.join('\n')}</span>
               </ContactItem>
             )}
           </dl>

@@ -5,14 +5,15 @@ import Link from 'next/link'
 
 import { CatalogBrowserFromUrl } from '@/components/catalog/CatalogBrowserFromUrl'
 import { JsonLd } from '@/components/site/JsonLd'
-import { asMedia, categoryPath, getAllCategories } from '@/lib/catalog'
+import { getAllCategories, type CategoryView } from '@/lib/catalog'
 import { countByCategory, getCatalogItems } from '@/lib/catalog-items'
 import { countLabel } from '@/lib/lumber'
 import { getPhones, getSiteSettings } from '@/lib/site'
+import { imageSrc } from '@/lib/product-display'
 import { breadcrumbJsonLd } from '@/lib/structured-data'
-import type { Category } from '@/payload-types'
 
-export const revalidate = 3600
+// Plasa de siguranță: cel mult 5 minute vechi, chiar dacă anunțul adminului a ajuns la alt proces (CACHE_SECONDS).
+export const revalidate = 300
 
 export const metadata: Metadata = {
   title: 'Catalog produse',
@@ -21,25 +22,19 @@ export const metadata: Metadata = {
   alternates: { canonical: '/catalog' },
 }
 
-const parentIdOf = (category: Category): number | null => {
-  const parent = category.parent
-  if (parent && typeof parent === 'object') return parent.id
-  return typeof parent === 'number' ? parent : null
-}
-
 /** Câte subcategorii apar pe card; restul se văd pe pagina categoriei. */
 const VISIBLE_CHILDREN = 5
 
 export default async function CatalogPage() {
   const [categories, items, settings] = await Promise.all([getAllCategories(), getCatalogItems(), getSiteSettings()])
   const counts = countByCategory(items, categories)
-  const topLevel = categories.filter((category) => parentIdOf(category) === null)
-  const childrenOf = (id: number) => categories.filter((category) => parentIdOf(category) === id)
+  const topLevel = categories.filter((category) => category.parentId === null)
+  const childrenOf = (id: number) => categories.filter((category) => category.parentId === id)
 
   /** Imaginea cardului: cea a categoriei, altfel prima poză de produs din ea sau din subcategorii. */
-  const imageOf = (category: Category) => {
-    const own = asMedia(category.image)
-    if (own?.url) return { url: own.url, alt: own.alt || category.title }
+  const imageOf = (category: CategoryView) => {
+    const own = category.image
+    if (own) return { url: imageSrc(own.id), alt: own.alt || category.title }
     const scope = new Set([category.id, ...childrenOf(category.id).map((child) => child.id)])
     const product = items.find((item) => item.image && item.categoryId !== null && scope.has(item.categoryId))
     return product?.image ?? null
@@ -77,7 +72,7 @@ export default async function CatalogPage() {
               <div className="flex items-baseline justify-between gap-4">
                 <h2 className="display text-[2rem] leading-none">
                   <Link
-                    href={categoryPath(category)}
+                    href={category.path}
                     className="underline-offset-4 after:absolute after:inset-0 group-hover:underline"
                   >
                     {category.title}
@@ -100,7 +95,7 @@ export default async function CatalogPage() {
                   {children.slice(0, VISIBLE_CHILDREN).map((child) => (
                     <li key={child.id}>
                       <Link
-                        href={categoryPath(child)}
+                        href={child.path}
                         className="inline-flex h-8 items-center gap-1.5 rounded-full bg-paper px-3 text-sm hover:bg-ink hover:text-white"
                       >
                         {child.title}

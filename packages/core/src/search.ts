@@ -36,6 +36,36 @@ export const searchTerms = (query: string | null | undefined): string[] =>
 /** Un cuvânt pus într-un `LIKE '%…%'`: `%`, `_` și `\` se caută ca atare. */
 export const likeContains = (term: string): string => `%${term.replace(/[\\%_]/g, '\\$&')}%`
 
+// ——— Rădăcina cuvintelor (ca pe site, apps/site/src/lib/search.ts) ———
+
+/** Terminațiile de plural și de articol, cele mai lungi primele. */
+const ENDINGS = ['urilor', 'urile', 'elor', 'ilor', 'uri', 'ele', 'ile', 'ii', 'ei', 'ul', 'le', 'a', 'e', 'i', 'u']
+
+/**
+ * Rădăcina unui cuvânt căutat, fără plural sau articol: „pavele” → „pav” (găsește „Pavaj”), „vopsele” →
+ * „vops”. Cuvintele cu cifre rămân cum sunt; rădăcina are cel puțin 3 litere. Aceeași regulă ca pe site.
+ */
+export const searchStem = (word: string): string => {
+  if (/\d/.test(word)) return word
+  const ending = ENDINGS.find((end) => word.endsWith(end) && word.length - end.length >= 3)
+  return ending ? word.slice(0, -ending.length) : word
+}
+
+const escapeLike = (value: string): string => value.replace(/[\\%_]/g, '\\$&')
+
+/**
+ * Ce `LIKE`-uri găsesc un cuvânt căutat într-o coloană `search_text`: cuvântul oriunde, plus (când are o
+ * rădăcină mai scurtă) rădăcina la început de cuvânt. Cine cheamă le leagă cu `OR` (oricare se potrivește).
+ */
+export const searchTermPatterns = (term: string): string[] => {
+  const patterns = [likeContains(term)]
+  if (term.length >= 3 && !/\d/.test(term)) {
+    const root = searchStem(term)
+    if (root !== term && root.length >= 3) patterns.push(`${escapeLike(root)}%`, `% ${escapeLike(root)}%`)
+  }
+  return patterns
+}
+
 // ——— Telefoane și emailuri ———
 
 /**

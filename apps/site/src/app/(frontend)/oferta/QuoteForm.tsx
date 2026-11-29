@@ -15,6 +15,8 @@ import {
   type ReactNode,
 } from 'react'
 
+import { lineVolumeM3, roundVolume } from '@mateka/core/forms/requests-math'
+
 import { Button } from '@/components/ui/button'
 import { track } from '@/lib/analytics'
 import { Input } from '@/components/ui/input'
@@ -23,7 +25,7 @@ import { QUOTE_ATTACHMENT_ACCEPT, QUOTE_ATTACHMENT_MAX_BYTES } from '@/lib/attac
 import { telHref } from '@/lib/contact'
 import type { LumberCatalogType, LumberSection } from '@/lib/lumber-catalog'
 import { clearQuoteList, removeFromQuoteList, setQuoteListQuantity, useQuoteList } from '@/lib/quote-list'
-import { countLabel, formatDecimal, formatVolume, pieceVolumeM3, type LumberType } from '@/lib/lumber'
+import { countLabel, formatDecimal, formatVolume, type LumberType } from '@/lib/lumber'
 
 import { submitQuoteRequest, type SubmitQuoteState } from './actions'
 
@@ -195,11 +197,14 @@ export function QuoteForm({ catalog, phones, responseTime, initialProductId }: P
   const computed = rows.map((row) => {
     const section = sectionsById.get(row.productId)
     const quantity = parseQuantity(row.quantity)
-    const volume = section ? pieceVolumeM3(section.thicknessCm, section.widthCm, row.lengthM) * quantity : 0
+    // Același calcul ca serverul (volumul rândului, rotunjit), ca estimarea să fie cifra din cerere.
+    const volume = section
+      ? (lineVolumeM3({ kind: 'lumber', thicknessCm: section.thicknessCm, widthCm: section.widthCm, lengthM: row.lengthM, quantity }) ?? 0)
+      : 0
     return { row, section, quantity, volume }
   })
   const totalPieces = computed.reduce((sum, item) => sum + item.quantity, 0)
-  const totalVolume = computed.reduce((sum, item) => sum + item.volume, 0)
+  const totalVolume = roundVolume(computed.reduce((sum, item) => sum + item.volume, 0))
   const projectText = project.trim()
 
   // Doar câteva bucăți de cherestea, fără alte produse, poză sau descriere: cererea pare incompletă.
@@ -571,7 +576,16 @@ export function QuoteForm({ catalog, phones, responseTime, initialProductId }: P
                 >
                   <span className="relative size-16 shrink-0 overflow-hidden rounded-md border border-line bg-paper">
                     {item.imageUrl ? (
-                      <Image src={item.imageUrl} alt="" fill sizes="64px" className="object-cover" />
+                      <Image
+                        src={item.imageUrl}
+                        alt=""
+                        fill
+                        sizes="64px"
+                        className="object-cover"
+                        // Liste salvate în browser înainte de mutare: adresa veche trimite (301) la /poze/<id>,
+                        // iar optimizarea din next/image nu urmează redirecturi; browserul da.
+                        unoptimized={item.imageUrl.startsWith('/api/media/file/')}
+                      />
                     ) : (
                       <ImageOff className="m-auto mt-5 size-5 text-muted-foreground" aria-hidden="true" />
                     )}

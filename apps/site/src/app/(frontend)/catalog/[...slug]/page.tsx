@@ -7,15 +7,15 @@ import type { CatalogNavLink } from '@/components/catalog/CatalogBrowser'
 import { LumberFinder } from '@/components/catalog/LumberFinder'
 import { JsonLd } from '@/components/site/JsonLd'
 import { Button } from '@/components/ui/button'
-import { categoryPath, getAllCategories, getCategoryBySlug } from '@/lib/catalog'
+import { getAllCategories, getCategoryBySlug } from '@/lib/catalog'
 import { countByCategory, getCatalogItems } from '@/lib/catalog-items'
 import { telHref } from '@/lib/contact'
-import { getLumberCatalog } from '@/lib/lumber-catalog'
+import { getLumberCatalog, getLumberPricesShown } from '@/lib/lumber-catalog'
 import { getPhones, getSiteSettings } from '@/lib/site'
 import { baseOpenGraph, breadcrumbJsonLd } from '@/lib/structured-data'
-import type { Category } from '@/payload-types'
 
-export const revalidate = 3600
+// Plasa de siguranță: cel mult 5 minute vechi, chiar dacă anunțul adminului a ajuns la alt proces (CACHE_SECONDS).
+export const revalidate = 300
 
 type Params = { slug: string[] }
 
@@ -27,7 +27,7 @@ export async function generateStaticParams(): Promise<Params[]> {
 const resolve = async (segments: string[]) => {
   const data = await getCategoryBySlug(segments[segments.length - 1] ?? '')
   if (!data) return null
-  return { ...data, canonical: categoryPath(data.category) }
+  return { ...data, canonical: data.category.path }
 }
 
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
@@ -40,20 +40,14 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
     (item) => item.image && item.categoryId !== null && scope.has(item.categoryId),
   )?.image
   return {
-    title: category.seo?.metaTitle || `${category.title} în Tulcea`,
+    title: category.metaTitle || `${category.title} în Tulcea`,
     description:
-      category.seo?.metaDescription ||
+      category.metaDescription ||
       category.description ||
       `${category.title} la depozitul Mateka Pro Distribution din Tulcea. Cere ofertă online sau sună-ne.`,
     alternates: { canonical },
     openGraph: image ? { ...baseOpenGraph, images: [{ url: image.url, alt: category.title }] } : undefined,
   }
-}
-
-const parentIdOf = (category: Category): number | null => {
-  const parent = category.parent
-  if (parent && typeof parent === 'object') return parent.id
-  return typeof parent === 'number' ? parent : null
 }
 
 export default async function CategoryPage({ params }: { params: Promise<Params> }) {
@@ -65,11 +59,12 @@ export default async function CategoryPage({ params }: { params: Promise<Params>
   if (`/catalog/${slug.join('/')}` !== canonical) permanentRedirect(canonical)
 
   const isLumber = category.slug === 'cherestea'
-  const [allItems, categories, settings, lumberCatalog] = await Promise.all([
+  const [allItems, categories, settings, lumberCatalog, lumberPricesShown] = await Promise.all([
     getCatalogItems(),
     getAllCategories(),
     getSiteSettings(),
     isLumber ? getLumberCatalog() : Promise.resolve([]),
+    isLumber ? getLumberPricesShown() : Promise.resolve(false),
   ])
   const phones = getPhones(settings)
   const counts = countByCategory(allItems, categories)
@@ -79,13 +74,13 @@ export default async function CategoryPage({ params }: { params: Promise<Params>
 
   // Navigarea arată mereu familia: părintele („Toate”) și subcategoriile lui, cu cea curentă marcată.
   const family = parent ?? category
-  const familyChildren = categories.filter((item) => parentIdOf(item) === family.id)
+  const familyChildren = categories.filter((item) => item.parentId === family.id)
   const nav: CatalogNavLink[] | undefined = familyChildren.length
     ? [
-        { title: 'Toate', href: categoryPath(family), count: counts.get(family.id) ?? 0, current: !parent },
+        { title: 'Toate', href: family.path, count: counts.get(family.id) ?? 0, current: !parent },
         ...familyChildren.map((child) => ({
           title: child.title,
-          href: categoryPath(child),
+          href: child.path,
           count: counts.get(child.id) ?? 0,
           current: child.id === category.id,
         })),
@@ -95,7 +90,7 @@ export default async function CategoryPage({ params }: { params: Promise<Params>
   const breadcrumb = [
     { name: 'Acasă', path: '/' },
     { name: 'Catalog', path: '/catalog' },
-    ...(parent ? [{ name: parent.title, path: categoryPath(parent) }] : []),
+    ...(parent ? [{ name: parent.title, path: parent.path }] : []),
     { name: category.title, path: canonical },
   ]
 
@@ -114,7 +109,7 @@ export default async function CategoryPage({ params }: { params: Promise<Params>
           {parent && (
             <>
               <span aria-hidden="true">/</span>
-              <Link href={categoryPath(parent)} className="hover:underline">
+              <Link href={parent.path} className="hover:underline">
                 {parent.title}
               </Link>
             </>
@@ -129,7 +124,7 @@ export default async function CategoryPage({ params }: { params: Promise<Params>
       </header>
 
       {isLumber ? (
-        <LumberFinder types={lumberCatalog} />
+        <LumberFinder types={lumberCatalog} pricesShown={lumberPricesShown} />
       ) : items.length > 0 ? (
         <CatalogBrowserFromUrl
           key={canonical}

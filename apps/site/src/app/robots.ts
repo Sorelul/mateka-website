@@ -6,8 +6,9 @@ export default function robots(): MetadataRoute.Robots {
   return {
     rules: {
       userAgent: '*',
-      // Pozele produselor se servesc din /api/media/file/: fără excepția asta, Google nu le-ar putea
-      // indexa, iar previzualizările de link (WhatsApp, Facebook) ar arăta spre o adresă blocată.
+      // Pozele produselor se servesc din /poze/<id>. Adresele vechi /api/media/file/ trimit acolo: fără
+      // excepția asta, Google n-ar putea urma redirectul, iar previzualizările de link (WhatsApp,
+      // Facebook) vechi ar arăta spre o adresă blocată.
       allow: ['/', '/api/media/file/'],
       disallow: ['/admin', '/api'],
     },

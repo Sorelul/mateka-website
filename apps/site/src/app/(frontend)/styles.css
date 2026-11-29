@@ -125,11 +125,6 @@
   .product-description h3 {
     @apply mt-4 font-heading text-2xl font-bold uppercase;
   }
-  .product-description h4,
-  .product-description h5,
-  .product-description h6 {
-    @apply mt-2 text-lg font-bold;
-  }
   .product-description a {
     @apply font-semibold underline underline-offset-2;
   }

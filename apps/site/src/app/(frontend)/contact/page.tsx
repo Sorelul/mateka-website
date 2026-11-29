@@ -5,7 +5,8 @@ import { JsonLd } from '@/components/site/JsonLd'
 import { getPhones, getSiteSettings } from '@/lib/site'
 import { breadcrumbJsonLd, businessJsonLd } from '@/lib/structured-data'
 
-export const revalidate = 3600
+// Plasa de siguranță: cel mult 5 minute vechi, chiar dacă anunțul adminului a ajuns la alt proces (CACHE_SECONDS).
+export const revalidate = 300
 
 export const metadata: Metadata = {
   title: 'Contact',

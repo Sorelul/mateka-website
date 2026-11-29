@@ -10,8 +10,9 @@ Ce scrie „de verificat pe server” n-a putut fi încercat de pe calculatorul 
 
 - Extensiile **Git** și **Node.js** în Plesk.
 - Node.js instalat din Plesk, cel puțin `22.23.5` pe ramura 22 sau `24.22.3` pe ramura 24 (cerința Payload). Versiunea exactă se vede cu `/opt/plesk/node/22/bin/node -v` (sau `/24/`). De verificat pe server.
-- Baza Postgres a site-ului (cea de acum, a Payload), cu `DATABASE_URL`-ul ei.
-- O a doua bază Postgres, goală, pentru adminul nou (local îi spunem `mateka_app`), cu utilizatorul ei. Din Plesk: **Databases** → **Add Database**. Nu se folosește baza Payload.
+- Baza Postgres a Payload, cu `DATABASE_URL`-ul ei. Mai trebuie doar până la copierea finală a datelor (`docs/admin-nou/copiere.md`); după aceea Payload se scoate.
+- Baza nouă (local îi spunem `mateka_app`), cu utilizatorul ei. Din Plesk: **Databases** → **Add Database**. Din ea citesc și adminul, și site-ul (la site, prin `NEW_DATABASE_URL`). Nu se folosește baza Payload.
+- **Înainte de primul build al site-ului**, baza nouă trebuie să fie migrată și umplută (copierea din Payload). Site-ul își pregătește paginile din ea la build: pe o bază goală, build-ul iese cu un catalog gol, care rămâne până la următorul anunț de la admin sau cel mult 5 minute.
 - Utilizatorul de sistem al abonamentului are acces la shell (`/bin/bash`, nu „chrooted”), ca acțiunile de deploy să vadă `/opt/plesk/node`. De verificat pe server.
 
 ## 1. Subdomeniul `admin.`
@@ -60,9 +61,12 @@ La pornire, valorile din extensie au prioritate față de cele din `.env`.
 
 ### Variabilele site-ului la build
 
-Build-ul site-ului are nevoie de variabile: `DATABASE_URL` și `PAYLOAD_SECRET` (Payload citește baza când pregătește paginile și rulează migrările care lipsesc), plus `NEXT_PUBLIC_*`, care intră în cod la build.
+Build-ul site-ului are nevoie de variabile:
+- `NEW_DATABASE_URL`: paginile (prima pagină, catalogul, contactul, sitemap-ul) se pregătesc din baza nouă la build. Fără ea, build-ul se oprește;
+- `DATABASE_URL` și `PAYLOAD_SECRET`, cât timp Payload e încă în site (rulează migrările lui care lipsesc);
+- `NEXT_PUBLIC_*`, care intră în cod la build.
 
-Variabilele puse în extensia Node.js ajung la aplicația pornită, dar, după știința noastră, **nu** și în shell-ul acțiunilor de deploy. De verificat pe server. Dacă build-ul se plânge că lipsește `DATABASE_URL` sau `PAYLOAD_SECRET`:
+Variabilele puse în extensia Node.js ajung la aplicația pornită, dar, după știința noastră, **nu** și în shell-ul acțiunilor de deploy. De verificat pe server. Dacă build-ul se plânge că lipsește `NEW_DATABASE_URL`, `DATABASE_URL` sau `PAYLOAD_SECRET`:
 
 - creează o dată, din File Manager sau SSH, fișierul `mateka/apps/site/.env`, cu aceleași valori ca în extensie (model: `apps/site/.env.example`);
 - pune-i drepturi `600` (îl citește doar utilizatorul abonamentului);
@@ -87,7 +91,26 @@ Pe domeniul principal (site-ul):
 | Application root | `/mateka/apps/site` |
 | Application startup file | `server.cjs` |
 
-**Custom environment variables:** `DATABASE_URL`, `PAYLOAD_SECRET`, `NEXT_PUBLIC_SERVER_URL` (`https://<domeniu>`), `RESEND_API_KEY`, `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME` și, dacă sunt folosite, `NEXT_PUBLIC_GA_ID`, `NEXT_PUBLIC_CLARITY_ID`, `CLIENT_IP_HEADER`. Ce înseamnă fiecare scrie în `apps/site/.env.example`. Fără `SKIP_PROD_MIGRATIONS`.
+**Custom environment variables** (ce înseamnă fiecare scrie în `apps/site/.env.example`; fără `SKIP_PROD_MIGRATIONS`):
+
+| Variabilă | Valoare |
+|---|---|
+| `NEW_DATABASE_URL` | baza nouă, aceeași ca `DATABASE_URL` de la admin |
+| `DATABASE_URL`, `PAYLOAD_SECRET` | baza și cheia Payload, doar până la scoaterea Payload |
+| `STORAGE_DIR` | același folder ca la admin. Fără el, pozele de pe site nu se văd (în log apare eroarea) |
+| `REVALIDATE_SECRET` | același secret ca la admin. Fără el, site-ul refuză anunțurile de la admin |
+| `QUOTE_IP_SECRET` | un șir aleator, doar al site-ului, pentru limita de cereri pe IP din formular. Fără el, limita merge doar până la repornirea aplicației și în log apare o eroare la fiecare cerere |
+| `ADMIN_URL` | `https://admin.<domeniu>`: linkul spre cerere din emailul pentru depozit |
+| `NEXT_PUBLIC_SERVER_URL` | `https://<domeniu>` |
+| `RESEND_API_KEY`, `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME` | ca la admin |
+| `CLIENT_IP_HEADER` | ca la admin (vezi „IP-ul vizitatorului”); aici pentru limita formularului |
+| `NEXT_PUBLIC_GA_ID`, `NEXT_PUBLIC_CLARITY_ID` | dacă sunt folosite |
+
+**Un singur proces pentru site.** Site-ul ține în memorie ce pagini a anunțat adminul că s-au schimbat. Dacă Passenger pornește mai multe procese, sau oprește procesul când nu are vizitatori, celelalte (sau cel nou) pot arăta pagina veche cel mult 5 minute. Ca să fie de obicei un singur proces, mereu pornit: pe domeniul principal, **Apache & nginx Settings** → **Additional nginx directives**:
+```nginx
+passenger_min_instances 1;
+```
+De verificat pe server, cu `passenger-status`, câte procese are site-ul. Plesk poate să nu lase directiva aici; atunci rămâne plasa de 5 minute.
 
 Pe `admin.<domeniu>`:
 
@@ -108,7 +131,8 @@ Pe `admin.<domeniu>`:
 | `BETTER_AUTH_URL` | `https://admin.<domeniu>`, exact cum apare în browser. Pe https, cookie-urile de login sunt `Secure`; pe http adminul nu pornește |
 | `STORAGE_DIR` | `/var/www/vhosts/<domeniu>/storage` (cale absolută, în afara copiei repo-ului; folderul se creează o dată, cu proprietarul abonamentului) |
 | `RESEND_API_KEY`, `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME` | ca la site. **Fără cheie, pe server emailurile nu pleacă deloc**: în log apar doar destinatarul, subiectul și un avertisment, nu și linkul (logurile le pot citi și alții). Deci „Am uitat parola” și linkurile pentru colegi noi au nevoie de Resend; primul administrator își ia linkul din terminal, de la `npm run admin:create` |
-| `SITE_REVALIDATE_URL`, `REVALIDATE_SECRET` | adresa `/api/revalidate` a site-ului și secretul comun cu site-ul (când site-ul are ruta; până atunci, goale) |
+| `SITE_REVALIDATE_URL`, `REVALIDATE_SECRET` | `https://<domeniu>/api/revalidate` și secretul comun cu site-ul (un șir aleator, același în ambele locuri) |
+| `SITE_URL` | `https://<domeniu>`: butoanele „Vezi pe site” și linkurile din emailurile cu oferta |
 | `CLIENT_IP_HEADER` | headerul cu IP-ul vizitatorului, pentru limita de încercări la login. Recomandat: `x-real-ip` (vezi mai jos). Implicit `x-forwarded-for` |
 | `TRUSTED_PROXIES` | adresele proxy-urilor noastre, separate prin virgulă (pe lângă `127.0.0.1` și `::1`), de exemplu IP-ul serverului, dacă apare la sfârșitul lui `x-forwarded-for` |
 
@@ -138,7 +162,17 @@ Pentru ambele:
 
 - **Nu apăsa „NPM install” din extensie.** Ar instala separat în `apps/site` sau `apps/admin`. Dependențele se instalează doar de la rădăcină, cu `npm ci`, din acțiunile de deploy.
 - `server.cjs` e un server Next mic, pentru că Passenger pornește un fișier și nu poate da argumente la `next start`. Portul îl alege Passenger.
-- Folderele `apps/site/media` (pozele din Payload) și `apps/site/uploads` (fișierele de la clienți) stau în copia repo-ului, în afara git-ului. Intră în backup împreună cu baza de date.
+- Pozele și fișierele de la clienți stau în `STORAGE_DIR` și intră în backup împreună cu baza nouă. Folderele `apps/site/media` și `apps/site/uploads` sunt ale Payload: rămân doar până la copierea finală.
+
+### Emailurile care n-au plecat pe loc (sarcină programată)
+
+Emailurile pentru o cerere nouă (anunțul pentru depozit, confirmarea pentru client) și anunțurile către site trec prin coada `outbox`. Pleacă imediat, iar ce nu merge (Resend nu răspunde, lipsește cheia) se reîncearcă de aici. O dată, pe domeniul principal: **Scheduled Tasks** → **Add Task** → **Run a command**, la fiecare 5 minute (`*/5 * * * *`):
+
+```bash
+cd /var/www/vhosts/<domeniu>/mateka && PATH=/opt/plesk/node/22/bin:$PATH npm run outbox:drain
+```
+
+Sarcina citește `mateka/.env` de la rădăcină (nu vede variabilele din extensie), deci acolo trebuie să fie și `RESEND_API_KEY`, `EMAIL_FROM_*`, `STORAGE_DIR` (pentru poza atașată), `SITE_REVALIDATE_URL` și `REVALIDATE_SECRET`. Două rulări în același timp nu trimit nimic de două ori. Scrie la fiecare rulare câte a trimis; „Așteaptă cheia Resend” înseamnă că lipsește `RESEND_API_KEY`.
 
 ## 5. Primul deploy
 

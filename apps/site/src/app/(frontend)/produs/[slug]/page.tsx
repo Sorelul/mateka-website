@@ -1,4 +1,3 @@
-import { RichText } from '@payloadcms/richtext-lexical/react'
 import { ArrowRight, Phone } from 'lucide-react'
 import type { Metadata } from 'next'
 import Image from 'next/image'
@@ -10,24 +9,16 @@ import { ProductGallery } from '@/components/catalog/ProductGallery'
 import { AddToQuote } from '@/components/quote/AddToQuote'
 import { JsonLd } from '@/components/site/JsonLd'
 import { Button } from '@/components/ui/button'
-import {
-  asMedia,
-  categoryPath,
-  firstImage,
-  getCategoryBySlug,
-  getProductByLegacySlug,
-  getProductBySlug,
-  productPath,
-} from '@/lib/catalog'
+import { getAllCategories, getCategoryBySlug, getProductBySlug, getProductRedirect, productPath } from '@/lib/catalog'
 import { getCatalogItems } from '@/lib/catalog-items'
 import { telHref } from '@/lib/contact'
 import { formatDecimal, formatSection, lumberTypeLabel } from '@/lib/lumber'
-import { availabilityText, formatPrice, PRICE_UNIT_LABEL, visiblePrice } from '@/lib/product-labels'
+import { availabilityText, formatPriceBani, imageSrc, PRICE_UNIT_LABEL } from '@/lib/product-display'
 import { getPhones, getSiteSettings } from '@/lib/site'
 import { baseOpenGraph, breadcrumbJsonLd, productJsonLd } from '@/lib/structured-data'
-import type { Brand, Category, Media } from '@/payload-types'
 
-export const revalidate = 3600
+// Plasa de siguranță: cel mult 5 minute vechi, chiar dacă anunțul adminului a ajuns la alt proces (CACHE_SECONDS).
+export const revalidate = 300
 
 type Params = { slug: string }
 
@@ -44,15 +35,17 @@ const plainText = (value: string | null | undefined, max = 160) => {
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
   const product = await getProductBySlug((await params).slug)
   if (!product) return {}
-  const image = firstImage(product)
+  const image = product.gallery[0]
   return {
-    title: product.seo?.metaTitle || product.title,
+    title: product.metaTitle || product.title,
     description:
-      product.seo?.metaDescription ||
+      product.metaDescription ||
       plainText(product.shortDescription) ||
       `${product.title} la depozitul Mateka Pro Distribution din Tulcea. Cere ofertă online sau sună-ne.`,
     alternates: { canonical: productPath(product) },
-    openGraph: image?.url ? { ...baseOpenGraph, images: [{ url: image.url, alt: image.alt }] } : undefined,
+    openGraph: image
+      ? { ...baseOpenGraph, images: [{ url: imageSrc(image.id), alt: image.alt || product.title }] }
+      : undefined,
   }
 }
 
@@ -61,28 +54,35 @@ export default async function ProductPage({ params }: { params: Promise<Params> 
   const product = await getProductBySlug(slug)
   if (!product) {
     // Adrese de pe site-ul vechi (ex.: „rigla-10cm-x-10cm-x-6m” → „rigla-10-x-10-cm”).
-    const replacement = await getProductByLegacySlug(slug)
-    if (replacement?.slug) permanentRedirect(productPath(replacement))
+    const replacement = await getProductRedirect(slug)
+    if (replacement) permanentRedirect(productPath({ slug: replacement }))
     notFound()
   }
 
-  const category = typeof product.category === 'object' ? (product.category as Category) : null
-  const categoryData = category?.slug ? await getCategoryBySlug(category.slug) : null
-  const brand = typeof product.brand === 'object' ? (product.brand as Brand | null) : null
+  const categories = await getAllCategories()
+  const category = categories.find((item) => item.id === product.categoryId) ?? null
+  const categoryData = category ? await getCategoryBySlug(category.slug) : null
+  const brand = product.brand
   const settings = await getSiteSettings()
   const phones = getPhones(settings)
-  const price = visiblePrice(product)
+  // Doar la „Preț afișat”; la „Cere ofertă” prețul nici nu e citit din bază.
+  const price = product.price
   const isLumber = product.kind === 'lumber'
   const lumber = product.lumber
-  const lengths = (lumber?.lengthsM ?? []).filter((length): length is number => typeof length === 'number').sort((a, b) => a - b)
+  const lengths = [...(lumber?.lengthsM ?? [])].sort((a, b) => a - b)
 
-  const gallery = (product.images ?? [])
-    .map((image) => asMedia(image))
-    .filter((image): image is Media => Boolean(image?.url))
-    .map((image) => ({ id: image.id, url: image.url!, alt: image.alt, width: image.width, height: image.height }))
-  const extraImages = (product.descriptionImages ?? [])
-    .map((image) => asMedia(image))
-    .filter((image): image is Media => Boolean(image?.url))
+  const gallery = product.gallery.map((image) => ({
+    id: image.id,
+    url: imageSrc(image.id),
+    alt: image.alt || product.title,
+    width: image.width,
+    height: image.height,
+  }))
+  const extraImages = product.descriptionImages.map((image) => ({
+    id: image.id,
+    url: imageSrc(image.id),
+    alt: image.alt || product.title,
+  }))
 
   const related = category
     ? (await getCatalogItems()).filter((item) => item.categoryId === category.id && item.id !== product.id).slice(0, 4)
@@ -92,8 +92,8 @@ export default async function ProductPage({ params }: { params: Promise<Params> 
   const breadcrumb = [
     { name: 'Acasă', path: '/' },
     { name: 'Catalog', path: '/catalog' },
-    ...(categoryData?.parent ? [{ name: categoryData.parent.title, path: categoryPath(categoryData.parent) }] : []),
-    ...(categoryData ? [{ name: categoryData.category.title, path: categoryPath(categoryData.category) }] : []),
+    ...(categoryData?.parent ? [{ name: categoryData.parent.title, path: categoryData.parent.path }] : []),
+    ...(categoryData ? [{ name: categoryData.category.title, path: categoryData.category.path }] : []),
     { name: product.title, path },
   ]
 
@@ -104,10 +104,8 @@ export default async function ProductPage({ params }: { params: Promise<Params> 
         data={productJsonLd({
           product,
           path,
-          price,
           imageUrls: gallery.map((image) => image.url),
           categoryTitle: category?.title,
-          brandName: brand?.name,
           description: plainText(product.shortDescription, 500),
         })}
       />
@@ -122,7 +120,7 @@ export default async function ProductPage({ params }: { params: Promise<Params> 
         {categoryData?.parent && (
           <>
             <span aria-hidden="true">/</span>
-            <Link href={categoryPath(categoryData.parent)} className="hover:underline">
+            <Link href={categoryData.parent.path} className="hover:underline">
               {categoryData.parent.title}
             </Link>
           </>
@@ -130,7 +128,7 @@ export default async function ProductPage({ params }: { params: Promise<Params> 
         {categoryData && (
           <>
             <span aria-hidden="true">/</span>
-            <Link href={categoryPath(categoryData.category)} className="hover:underline">
+            <Link href={categoryData.category.path} className="hover:underline">
               {categoryData.category.title}
             </Link>
           </>
@@ -155,12 +153,12 @@ export default async function ProductPage({ params }: { params: Promise<Params> 
               />
               {availabilityText(product)}
             </span>
-            {price !== null ? (
+            {price ? (
               <span className="text-2xl font-bold tabular-nums">
-                {product.priceNote ? `${product.priceNote} ` : ''}
-                {formatPrice(price)}
-                {product.priceUnit && (
-                  <span className="text-base font-medium text-muted-foreground"> / {PRICE_UNIT_LABEL[product.priceUnit]}</span>
+                {price.note ? `${price.note} ` : ''}
+                {formatPriceBani(price.bani)}
+                {price.unit && (
+                  <span className="text-base font-medium text-muted-foreground"> / {PRICE_UNIT_LABEL[price.unit]}</span>
                 )}
               </span>
             ) : (
@@ -178,7 +176,7 @@ export default async function ProductPage({ params }: { params: Promise<Params> 
               <dl className="grid grid-cols-2 gap-4">
                 <div>
                   <dt className="text-[13px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">Tip</dt>
-                  <dd className="text-lg font-semibold">{lumberTypeLabel(lumber.lumberType)}</dd>
+                  <dd className="text-lg font-semibold">{lumberTypeLabel(lumber.type)}</dd>
                 </div>
                 <div>
                   <dt className="text-[13px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">Secțiune</dt>
@@ -204,9 +202,9 @@ export default async function ProductPage({ params }: { params: Promise<Params> 
             <AddToQuote
               productId={product.id}
               title={product.title}
-              slug={product.slug ?? ''}
+              slug={product.slug}
               imageUrl={gallery[0]?.url}
-              unitLabel={price !== null && product.priceUnit ? PRICE_UNIT_LABEL[product.priceUnit] : null}
+              unitLabel={price?.unit ? PRICE_UNIT_LABEL[price.unit] : null}
             />
           )}
 
@@ -222,18 +220,22 @@ export default async function ProductPage({ params }: { params: Promise<Params> 
         </div>
       </div>
 
-      {(product.description || extraImages.length > 0 || (product.specs?.length ?? 0) > 0) && (
+      {(product.descriptionHtml || extraImages.length > 0 || product.specs.length > 0) && (
         <section aria-labelledby="detalii" className="flex flex-col gap-6 border-t border-line pt-10">
           <h2 id="detalii" className="display text-4xl">
             Detalii
           </h2>
-          {product.description && (
-            <RichText data={product.description} className="product-description max-w-[48rem]" />
+          {product.descriptionHtml && (
+            // HTML curățat cu sanitizeProductHtml (la salvare și din nou la citire).
+            <div
+              className="product-description max-w-[48rem]"
+              dangerouslySetInnerHTML={{ __html: product.descriptionHtml }}
+            />
           )}
-          {(product.specs?.length ?? 0) > 0 && (
+          {product.specs.length > 0 && (
             <dl className="grid max-w-[48rem] grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] border-t border-line">
-              {product.specs!.map((spec) => (
-                <div key={spec.id ?? spec.label} className="contents">
+              {product.specs.map((spec, index) => (
+                <div key={`${index}-${spec.label}`} className="contents">
                   <dt className="border-b border-line py-3 pr-4 font-semibold">{spec.label}</dt>
                   <dd className="border-b border-line py-3">{spec.value}</dd>
                 </div>
@@ -244,7 +246,7 @@ export default async function ProductPage({ params }: { params: Promise<Params> 
             <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(160px,100%),1fr))] gap-3">
               {extraImages.map((image) => (
                 <li key={image.id} className="relative aspect-[4/3] overflow-hidden rounded-md border border-line bg-white">
-                  <Image src={image.url!} alt={image.alt} fill sizes="200px" className="object-contain" />
+                  <Image src={image.url} alt={image.alt} fill sizes="200px" className="object-contain" />
                 </li>
               ))}
             </ul>

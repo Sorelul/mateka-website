@@ -23,11 +23,17 @@ const matches = (row: Row, filters: Filters, ignore?: keyof Filters): boolean =>
 
 const sortedUnique = (values: number[]) => [...new Set(values)].sort((a, b) => a - b)
 
+type Props = {
+  types: LumberCatalogType[]
+  /** Măcar o cherestea are „Preț afișat” (calculat pe server; aici nu ajunge niciun preț). */
+  pricesShown?: boolean
+}
+
 /**
  * Cheresteaua pe dimensiuni: alegi tipul, grosimea, lățimea sau lungimea și vezi doar ce există.
  * Opțiunile care n-ar da niciun rezultat cu ce e deja ales sunt oprite.
  */
-export function LumberFinder({ types }: { types: LumberCatalogType[] }) {
+export function LumberFinder({ types, pricesShown = false }: Props) {
   const rows = useMemo<Row[]>(
     () => types.flatMap((group) => group.sections.map((section) => ({ ...section, type: group.type, typeLabel: group.label }))),
     [types],
@@ -79,8 +85,9 @@ export function LumberFinder({ types }: { types: LumberCatalogType[] }) {
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-4 rounded-lg bg-ink p-5 text-paper sm:flex-row sm:items-center sm:justify-between sm:p-6">
         <p className="max-w-[38em] text-[17px] leading-relaxed">
-          Cheresteaua se vinde la bucată, cu preț pe m³ după cantitate. Alege dimensiunile, pune-le în listă și îți
-          trimitem prețul.
+          {pricesShown
+            ? 'Cheresteaua se vinde la bucată. Unde prețul pe m³ e afișat, îl vezi la produs; pentru restul, alege dimensiunile, pune-le în listă și îți trimitem prețul.'
+            : 'Cheresteaua se vinde la bucată, cu preț pe m³ după cantitate. Alege dimensiunile, pune-le în listă și îți trimitem prețul.'}
         </p>
         <Button asChild size="lg" className="shrink-0">
           <Link href="/oferta">

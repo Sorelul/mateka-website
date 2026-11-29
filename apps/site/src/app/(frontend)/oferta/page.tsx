@@ -2,8 +2,8 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 
 import { telHref } from '@/lib/contact'
-import { getLumberCatalog } from '@/lib/lumber-catalog'
-import { getPhones, getSiteSettings } from '@/lib/site'
+import { getLumberCatalog, getLumberPricesShown } from '@/lib/lumber-catalog'
+import { getPhones, getSiteSettings, openingHoursText } from '@/lib/site'
 
 import { QuoteForm } from './QuoteForm'
 
@@ -17,8 +17,14 @@ export const metadata: Metadata = {
 type SearchParams = Promise<{ produs?: string | string[] }>
 
 export default async function QuotePage({ searchParams }: { searchParams: SearchParams }) {
-  const [catalog, settings, params] = await Promise.all([getLumberCatalog(), getSiteSettings(), searchParams])
+  const [catalog, settings, params, lumberPricesShown] = await Promise.all([
+    getLumberCatalog(),
+    getSiteSettings(),
+    searchParams,
+    getLumberPricesShown(),
+  ])
   const phones = getPhones(settings)
+  const openingHours = openingHoursText(settings)
   const initialProductId = Number(Array.isArray(params.produs) ? params.produs[0] : params.produs) || null
 
   return (
@@ -60,8 +66,9 @@ export default async function QuotePage({ searchParams }: { searchParams: Search
             Cum se face prețul
           </h2>
           <p className="text-base text-[#4a453f]">
-            Cheresteaua se vinde la bucată, dar prețul se calculează pe m³ și depinde de cantitate. La celelalte produse
-            prețul depinde tot de cantitate și de livrare. De aceea îl trimitem pe cerere.
+            {lumberPricesShown
+              ? 'Cheresteaua se vinde la bucată, iar prețul pe m³ depinde de cantitate. Unde prețul e afișat pe site, îl vezi la produs; pentru restul, și pentru cantitatea ta, îl trimitem în ofertă. La celelalte produse prețul depinde tot de cantitate și de livrare.'
+              : 'Cheresteaua se vinde la bucată, dar prețul se calculează pe m³ și depinde de cantitate. La celelalte produse prețul depinde tot de cantitate și de livrare. De aceea îl trimitem pe cerere.'}
           </p>
           <ol className="flex flex-col gap-3 text-base">
             {[
@@ -82,10 +89,10 @@ export default async function QuotePage({ searchParams }: { searchParams: Search
                 <dd className="font-semibold">{settings.address}</dd>
               </div>
             )}
-            {settings.openingHours && (
+            {openingHours && (
               <div className="flex flex-col">
                 <dt className="text-[13px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">Program</dt>
-                <dd className="font-semibold whitespace-pre-line">{settings.openingHours}</dd>
+                <dd className="font-semibold whitespace-pre-line">{openingHours}</dd>
               </div>
             )}
             <div className="flex flex-col">

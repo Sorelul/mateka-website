@@ -65,7 +65,7 @@ docs/           documentație (asta, deploy pe Plesk)
 
 ## Site-ul după o modificare în admin
 
-Adminul cheamă `POST /api/revalidate` pe site, cu un secret HMAC, pe adresa internă: `revalidateSite()` din `@mateka/core/outbox`, după ce tranzacția s-a salvat. Corpul e `{ "paths": [...], "tags": [...] }`, cu headerele `x-mateka-timestamp` și `x-mateka-signature: sha256=<HMAC-SHA256(REVALIDATE_SECRET, "<timestamp>.<corp>")>`; site-ul verifică cu `verifyRevalidateSignature` și refuză cererile mai vechi de 5 minute. Dacă apelul eșuează, salvarea nu eșuează: se scrie în log și în coada `outbox`, de unde se încearcă din nou. Paginile site-ului rămân oricum cu `revalidate = 3600`, ca plasă de siguranță.
+Adminul cheamă `POST /api/revalidate` pe site, cu un secret HMAC, pe adresa internă: `revalidateSite()` din `@mateka/core/outbox`, după ce tranzacția s-a salvat. Corpul e `{ "paths": [...], "tags": [...] }`, cu headerele `x-mateka-timestamp` și `x-mateka-signature: sha256=<HMAC-SHA256(REVALIDATE_SECRET, "<timestamp>.<corp>")>`; site-ul verifică cu `verifyRevalidateSignature` și refuză cererile mai vechi de 5 minute. Dacă apelul eșuează, salvarea nu eșuează: se scrie în log și în coada `outbox`, de unde se încearcă din nou. Paginile site-ului și datele lor se refac oricum la cel mult 5 minute (`revalidate = 300`), ca plasă de siguranță: anunțul ajunge doar la procesul care l-a primit, iar Passenger poate avea mai multe procese sau le poate reporni.
 
 ## Pe server (Plesk, extensia Node.js)
 
@@ -125,8 +125,77 @@ Contracte între ei (semnătura nu se schimbă fără coordonator):
 - `HistoryList` din `apps/admin/src/components/history` și `@mateka/core/services/history` (C): „Cine ce a schimbat”, refolosit de toate modulele. Istoricul pentru `site_settings` cere „Vede” la Date de pe site, iar pentru conturi doar administratorul: acolo apar adresele care primesc cererile și drepturile.
 - Site-ul citește datele de pe site fără câmpurile interne (adresele care primesc cererile, confirmarea pentru client).
 - **Prețurile pe site (E).** Contează `saleMode` al produsului, ales în admin la fiecare produs (și la cherestea): doar la `price` se arată `priceBani` cu `priceUnit`. La „Cere ofertă” `priceBani` e un preț intern, pentru oferte: nu apare în pagină, în JSON-LD sau în datele trimise browserului. Regula veche din `product-labels.ts` (cherestea = fără preț) dispare. `on_order` fără zile se arată „La comandă”.
-- **Categoria `cherestea`.** Site-ul o recunoaște după slug (căutarea pe dimensiuni). Adminul nu lasă slug-ul ei să se schimbe și nu o lasă ștearsă sau arhivată.
+- **Categoria `cherestea`.** Site-ul o recunoaște după slug (căutarea pe dimensiuni). Adminul nu lasă slug-ul ei să se schimbe și nu o lasă ștearsă.
 - **Pozele:** `alt` gol înseamnă „folosește titlul” (site-ul pune `alt || title`).
 - `sanitizeProductHtml` din `@mateka/core/html` (coordonator): orice HTML de descriere trece pe aici.
 
 Fiecare își pornește adminul cu `NEXT_DIST_DIR`, `DATABASE_URL`, `BETTER_AUTH_URL` și `STORAGE_DIR` proprii, pe baza lui (creată și migrată de el, ștearsă la final). Nimeni nu rulează `next build` și nu folosește panoul de browser comun: verificarea vizuală o face coordonatorul.
+
+## Etapa 2, valul 2: Cereri (A) și site-ul pe baza nouă (E)
+
+Valul 1 (B, C, D, F) e gata. Aceleași reguli ca mai sus: fiecare scrie doar în folderele lui.
+
+| Lucrător | Scrie în | Port, build, bază |
+|---|---|---|
+| A. Cereri și oferte | `packages/core/src/forms/requests*.ts`, `src/services/requests*.ts`, testele lor (`packages/core/test/requests*`); în `packages/core/src/outbox.ts` doar livrarea din coadă; `packages/core/src/services/home.ts`; `apps/admin/src/app/(admin)/cereri/**`, `apps/admin/scripts/outbox-drain.ts`, `apps/admin/test/cereri*` | 3034, `.next-cereri`, `mateka_lane_cereri` |
+| E. Site-ul pe baza nouă | `apps/site/**`, fără fișierele Payload de mai jos; `packages/core/src/site/**` (citirile publice) și testele lor (`packages/core/test/site*`) | 3035, `.next-lane-site`, `mateka_lane_site` (copie a `mateka_app`, deci cu datele copiate din Payload) |
+
+**Payload rămâne instalat până după copierea finală**, pentru că `copy:new-db` rulează prin `payload run`. „Site-ul fără Payload” înseamnă: paginile publice, formularul, sitemap-ul și `lib`-urile lor nu mai importă nimic din Payload. E nu schimbă `src/payload.config.ts`, `src/payload-types.ts`, `src/collections/**`, `src/globals/**`, `src/fields/**`, `src/hooks/**`, `src/endpoints/**`, `src/access/**`, `src/components/admin/**`, `src/app/(payload)/**`, `src/migrations/**`, `src/seed/**`. Un fișier din `src/lib` importat de ele își păstrează exporturile; codul nou intră în fișiere noi. Scoaterea Payload e un pas separat, după val.
+
+Contracte (semnătura nu se schimbă fără coordonator):
+
+- **Baza nouă în site: `NEW_DATABASE_URL`** (același nume ca la copiere), cu un client făcut cu `createDb` într-un helper al site-ului. În `apps/site` nu se cheamă `getDb()`: acolo `DATABASE_URL` e încă baza Payload. La scoaterea Payload, variabila se redenumește `DATABASE_URL`.
+- **Calculele cererii au un singur loc: `@mateka/core/forms/requests` (A)**, fără importuri de server, ca să meargă și în browser. Acolo stau volumul rândului (cu `pieceVolumeM3` din `forms/products`), eticheta rândului de cherestea, valoarea pe rând, transportul și totalul ofertei, mutate din `apps/site/src/lib/quote-offer.ts` și `lumber.ts`. Nimeni nu le scrie a doua oară.
+- **Cererea de pe site: o scrie A, o cheamă E.** Funcția e `submitSiteQuote(db, input, options?)` din `@mateka/core/services/requests-site`. E intrare publică: nu are coleg, deci nici `requirePermission`. Forma intrării:
+
+  ```ts
+  type SiteQuoteInput = {
+    name: string; phone: string; email: string | null
+    delivery: DeliveryMode; address: string | null; message: string | null
+    /** „Nu știu exact ce-mi trebuie”: ce construiește clientul (devine needsHelp + projectNote). */
+    projectNote: string | null
+    smallOrderConfirmed: boolean
+    consent: boolean
+    lumber: { productId: number; lengthM: number; quantity: number }[]
+    products: { productId: number; quantity: number }[]
+    attachment: { name: string; type: string; bytes: Uint8Array } | null
+    source: QuoteRequestSource
+    /** Amprenta IP-ului, calculată de site; null dacă IP-ul nu se știe. */
+    ipHash: string | null
+  }
+  // Promise<Result<{ requestId: number; summary: string; outboxIds: number[] }>>
+  ```
+
+  **Serviciul face:**
+  - validează tot și dă mesajele „Mai lipsește: …” de azi;
+  - aplică limitele pe IP (`QUOTE_LIMITS`, numărate în `quote_requests` după `ipHash`);
+  - refuză rândurile cu produse care nu se văd pe site și le recalculează din bază;
+  - cheamă `linkCustomer(tx, …, { origin: 'site' })` primul în tranzacție;
+  - scrie fișierul (privat) înainte de tranzacție și îl șterge dacă tranzacția cade;
+  - pune `needsHelp`, `projectNote` și `smallOrderConfirmed` în coloanele lor, nu în mesaj;
+  - pune în `outbox`, în aceeași tranzacție, anunțul pentru depozit (cu poza și cu linkul `ADMIN_URL/cereri/<id>`) și confirmarea pentru client, în limitele de azi.
+
+  **Prețurile din rânduri:**
+  - Rândurile pornesc **fără preț**, și de pe site, și de la telefon.
+  - În oferta din admin, lângă fiecare rând, apare prețul de acum din catalog (la „Cere ofertă” e cel intern), ca sugestie. Un buton îl pune pe rând, pe unul sau pe toate.
+  - Așa, orice preț dintr-o ofertă trimisă l-a pus un om, iar oferta nu poate pleca cu prețuri pe care nu le-a văzut nimeni.
+  - Prețul intern nu apare nicăieri unde îl vede clientul: nici în `summary`, nici în confirmare, nici în răspunsul formularului.
+
+  **Site-ul face:**
+  - citește formularul și câmpul-capcană;
+  - citește IP-ul și îi face amprenta (HMAC cu `QUOTE_IP_SECRET`, nu cu `PAYLOAD_SECRET`);
+  - cheamă serviciul, apoi `after(() => deliverOutbox(db, { ids: outboxIds }))`.
+- **Coada `outbox`, partea de livrare (A):**
+  - `deliverOutbox(db, { ids?, limit? })` ia lucrările scadente fără să le ia de două ori (`FOR UPDATE SKIP LOCKED` sau un împrumut pe `nextAttemptAt`).
+  - Le trimite și pune `doneAt`. La eșec crește `attempts` și amână încercarea următoare.
+  - Fără `RESEND_API_KEY`, emailul nu se socotește trimis.
+  - Același cod îl rulează `npm run outbox:drain` dintr-o sarcină programată în Plesk, la 5 minute. Ea prinde ce n-a plecat pe loc.
+- **Oferta trimisă din admin (A):**
+  - Pe email pleacă direct, nu prin coadă, ca omul să vadă pe loc dacă a mers.
+  - `offerSentAt` și rândul din `quote_offer_sends` se scriu doar când `sendEmail` întoarce `sent: true`.
+  - Pe WhatsApp se deschide `wa.me` cu textul ofertei. Trimiterea se scrie când omul apasă „Am trimis”.
+- **Adresele din admin:** o cerere se deschide la `/cereri/[id]`. Clienți are deja linkuri acolo.
+- **Pozele de pe site (E):**
+  - Pozele publice le servește o rută a site-ului, după `files.id`, prin `@mateka/core/storage`.
+  - Adresele vechi `/api/media/file/<nume>` sunt o rută care caută fișierul după numele vechi, nu o regulă din `redirects()`. Ruta trebuie să aibă întâietate față de `/api/[...slug]` din Payload și să meargă și pentru variantele cu mărime.
+- **Anunțul de la admin (E):** `POST /api/revalidate` pe site verifică cu `verifyRevalidateSignature` (`REVALIDATE_SECRET`) și reface căile și etichetele primite. Serviciile catalogului trimit deja `tags: ['catalog']`.

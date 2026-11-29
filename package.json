@@ -19,6 +19,7 @@
     "db:generate": "npm run generate -w @mateka/db",
     "db:studio": "npm run studio -w @mateka/db",
     "admin:create": "npm run admin:create -w @mateka/admin --",
+    "outbox:drain": "npm run outbox:drain -w @mateka/admin",
     "test:admin": "npm run test -w @mateka/core && npm run test -w @mateka/admin",
     "lint:admin": "npm run lint -w @mateka/admin"
   },

@@ -3,12 +3,12 @@ import Link from 'next/link'
 
 import { CookieSettingsLink } from '@/components/site/CookieBanner'
 import { telHref } from '@/lib/contact'
-import type { Category, SiteSetting } from '@/payload-types'
+import type { PublicSiteSettings } from '@/lib/site'
 
 type Props = {
-  settings: SiteSetting
+  settings: PublicSiteSettings
   phones: string[]
-  categories: Category[]
+  categories: { id: number; slug: string; title: string }[]
   /** Linkul care redeschide bannerul de cookie-uri, doar dacă site-ul are statistici. */
   showCookieSettings?: boolean
 }

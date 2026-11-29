@@ -1,6 +1,7 @@
 /**
  * Emailurile trimise la o cerere de ofertă nouă: notificarea pentru depozit și confirmarea
- * pentru client. Doar construiesc textul (HTML + text simplu); trimiterea e în send-quote-emails.ts.
+ * pentru client. Doar construiesc textul (HTML + text simplu). Acum le folosește doar adminul vechi (Payload),
+ * prin quote-offer.ts; cererile de pe site au emailurile în @mateka/core/services/requests-emails.
  */
 import type { QuoteRequest, SiteSetting } from '@/payload-types'
 

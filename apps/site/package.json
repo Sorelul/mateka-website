@@ -25,6 +25,8 @@
     "copy:new-db": "cross-env NODE_ENV=production SKIP_PROD_MIGRATIONS=1 NODE_OPTIONS=--no-deprecation payload run ./src/seed/copy-to-new-db.ts --"
   },
   "dependencies": {
+    "@mateka/core": "*",
+    "@mateka/db": "*",
     "@payloadcms/db-postgres": "3.94.2",
     "@payloadcms/email-resend": "3.94.2",
     "@payloadcms/next": "3.94.2",
@@ -34,6 +36,7 @@
     "cn": "^0.5.2",
     "cross-env": "^7.0.3",
     "dotenv": "16.4.7",
+    "drizzle-orm": "0.45.2",
     "graphql": "^16.8.1",
     "lucide-react": "^1.83.0",
     "next": "16.4.6",

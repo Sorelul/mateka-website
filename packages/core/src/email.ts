@@ -14,7 +14,17 @@ export type EmailMessage = {
   html: string
   text: string
   replyTo?: string
+  /** Fișiere atașate (de exemplu poza listei de la client). */
+  attachments?: { filename: string; content: Buffer; contentType?: string }[]
+  /**
+   * Cheia care oprește Resend să trimită același email de două ori în 24 de ore (de exemplu
+   * `oferta-<cerere>-v<versiune>`), dacă primul răspuns s-a pierdut pe drum.
+   */
+  idempotencyKey?: string
 }
+
+/** Cât așteptăm răspunsul de la Resend. */
+export const SEND_TIMEOUT_MS = 15_000
 
 export type EmailResult = { sent: true; id: string | null } | { sent: false; reason: 'no_api_key' }
 
@@ -42,15 +52,39 @@ export const sendEmail = async (message: EmailMessage): Promise<EmailResult> => 
     }
     return { sent: false, reason: 'no_api_key' }
   }
-  const { data, error } = await new Resend(apiKey).emails.send({
-    from: fromAddress(),
-    to: message.to,
-    subject: message.subject,
-    html: message.html,
-    text: message.text,
-    replyTo: message.replyTo,
-  })
-  if (error) throw new Error(`Resend a refuzat emailul: ${error.message}`)
+  const { data, error } = await new Resend(apiKey).emails.send(
+    {
+      from: fromAddress(),
+      to: message.to,
+      subject: message.subject,
+      html: message.html,
+      text: message.text,
+      replyTo: message.replyTo,
+      ...(message.attachments?.length
+        ? {
+            attachments: message.attachments.map(({ filename, content, contentType }) => ({
+              filename,
+              content,
+              contentType,
+            })),
+          }
+        : {}),
+    },
+    {
+      // Fără limită, un Resend care nu răspunde ar ține în loc cererea omului (și rândul blocat la ofertă).
+      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
+      // Aceeași cheie în 24 de ore = Resend nu trimite a doua oară (de exemplu după o limită de timp depășită).
+      ...(message.idempotencyKey ? { idempotencyKey: message.idempotencyKey } : {}),
+    },
+  )
+  if (error) {
+    // Codul HTTP rămâne pe eroare: 4xx = Resend a refuzat sigur; 5xx sau niciun cod (timp depășit, rețea) =
+    // nu știm dacă emailul a plecat.
+    throw Object.assign(new Error(`Resend a refuzat emailul: ${error.message}`), {
+      statusCode: (error as { statusCode?: number | null }).statusCode ?? null,
+      resendName: error.name,
+    })
+  }
   return { sent: true, id: data?.id ?? null }
 }
 

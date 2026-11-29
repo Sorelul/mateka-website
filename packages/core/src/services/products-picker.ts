@@ -11,10 +11,10 @@
  */
 import { productLengths, products } from '@mateka/db/schema'
 import type { PriceUnit, ProductKind } from '@mateka/db/values'
-import { and, asc, inArray, isNull, like, sql } from 'drizzle-orm'
+import { and, asc, inArray, isNull, like, or, sql } from 'drizzle-orm'
 
 import { can, isActive } from '../permissions'
-import { likeContains, searchTerms } from '../search'
+import { searchTermPatterns, searchTerms } from '../search'
 import { forbidden, ok, type Result, type ServiceContext } from './context'
 
 export type PickerProduct = {
@@ -53,7 +53,11 @@ export const searchProductsForPicker = async (
 
   const limit = Math.min(Math.max(Math.trunc(options.limit ?? PICKER_DEFAULT_LIMIT) || PICKER_DEFAULT_LIMIT, 1), PICKER_MAX_LIMIT)
   const terms = searchTerms(query)
-  const conditions = [isNull(products.archivedAt), ...terms.map((term) => like(products.searchText, likeContains(term)))]
+  // Fiecare cuvânt: oriunde, sau după rădăcină (pluralul și forma articulată: „pavele” găsește „Pavaj”).
+  const conditions = [
+    isNull(products.archivedAt),
+    ...terms.map((term) => or(...searchTermPatterns(term).map((pattern) => like(products.searchText, pattern)))),
+  ]
   // Întâi cele al căror nume începe cu primul cuvânt căutat („dulap” înaintea lui „șipcă de dulap”).
   const startsFirst = terms[0]
     ? sql`case when ${products.searchText} like ${`${terms[0].replace(/[\\%_]/g, '\\$&')}%`} then 0 else 1 end`

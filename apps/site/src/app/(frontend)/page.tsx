@@ -10,6 +10,7 @@ import {
   Warehouse,
   type LucideIcon,
 } from 'lucide-react'
+import { lineVolumeM3, roundVolume } from '@mateka/core/forms/requests-math'
 import Image from 'next/image'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
@@ -18,13 +19,14 @@ import { ContactSection } from '@/components/site/ContactSection'
 import { JsonLd } from '@/components/site/JsonLd'
 import { Button } from '@/components/ui/button'
 import { telHref } from '@/lib/contact'
-import { countLabel, formatSection, formatVolume, pieceVolumeM3 } from '@/lib/lumber'
+import { countLabel, formatSection, formatVolume } from '@/lib/lumber'
+import { getLumberPricesShown } from '@/lib/lumber-catalog'
 import { getHomeBrands, getPhones, getSiteSettings, getTopCategories } from '@/lib/site'
+import { imageSrc } from '@/lib/product-display'
 import { businessJsonLd } from '@/lib/structured-data'
-import type { Media } from '@/payload-types'
 
-// Pagina e statică; se regenerează la modificări din admin (hook-uri) și, de siguranță, din oră în oră.
-export const revalidate = 3600
+// Pagina e statică; se regenerează la anunțul adminului (/api/revalidate) și, de siguranță, la 5 minute.
+export const revalidate = 300
 
 const CATEGORY_ICONS: Record<string, LucideIcon> = {
   'materiale-de-constructii': BrickWall,
@@ -40,19 +42,21 @@ const EXAMPLE_LIST = [
   { type: 'Dulap', thicknessCm: 5, widthCm: 25, lengthM: 6, quantity: 6 },
 ].map((row) => ({
   ...row,
-  volume: pieceVolumeM3(row.thicknessCm, row.widthCm, row.lengthM) * row.quantity,
+  // Același calcul ca cererea (@mateka/core/forms/requests).
+  volume: lineVolumeM3({ kind: 'lumber', ...row }) ?? 0,
 }))
 const EXAMPLE_PIECES = EXAMPLE_LIST.reduce((sum, row) => sum + row.quantity, 0)
-const EXAMPLE_VOLUME = EXAMPLE_LIST.reduce((sum, row) => sum + row.volume, 0)
+const EXAMPLE_VOLUME = roundVolume(EXAMPLE_LIST.reduce((sum, row) => sum + row.volume, 0))
 
 const container = 'mx-auto max-w-7xl px-4 sm:px-6 lg:px-8'
 const sectionTitle = 'display text-4xl sm:text-5xl'
 
 export default async function HomePage() {
-  const [settings, categories, brands] = await Promise.all([
+  const [settings, categories, brands, lumberPricesShown] = await Promise.all([
     getSiteSettings(),
     getTopCategories(),
     getHomeBrands(),
+    getLumberPricesShown(),
   ])
   const phones = getPhones(settings)
   const mainPhone = phones[0]
@@ -153,7 +157,7 @@ export default async function HomePage() {
           )}
           <div className="flex min-w-0 flex-[1_1_360px] flex-col gap-4">
             {otherCategories.map((category) => {
-              const Icon = CATEGORY_ICONS[category.slug ?? ''] ?? Package
+              const Icon = CATEGORY_ICONS[category.slug] ?? Package
               return (
                 <Link
                   key={category.id}
@@ -179,8 +183,10 @@ export default async function HomePage() {
             <p className="eyebrow text-ink-muted">Cherestea la bucată</p>
             <h2 className={`${sectionTitle} text-balance`}>Spune-ne ce bucăți îți trebuie. Volumul îl calculăm noi.</h2>
             <p className="text-pretty text-[#d9d3c7]">
-              Prețul la cherestea se face pe metru cub și depinde de cantitate, de aceea nu îl afișăm pe site. Faci
-              lista ca pe șantier, vezi volumul pe loc și primești prețul pentru toată comanda.
+              {lumberPricesShown
+                ? 'Prețul la cherestea se face pe metru cub și depinde de cantitate. Unde e afișat, îl vezi la produs; pentru restul îl primești în ofertă.'
+                : 'Prețul la cherestea se face pe metru cub și depinde de cantitate, de aceea nu îl afișăm pe site.'}{' '}
+              Faci lista ca pe șantier, vezi volumul pe loc și primești prețul pentru toată comanda.
             </p>
             <ol className="flex flex-col gap-3.5">
               {[
@@ -254,15 +260,15 @@ export default async function HomePage() {
           </div>
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
             {brands.map((brand) => {
-              const logo = typeof brand.logo === 'object' ? (brand.logo as Media | null) : null
+              const logo = brand.logo
               return (
                 <li
                   key={brand.id}
                   className="flex h-24 items-center justify-center rounded-lg border border-line bg-white px-4"
                 >
-                  {logo?.url ? (
+                  {logo ? (
                     <Image
-                      src={logo.url}
+                      src={imageSrc(logo.id)}
                       alt={brand.name}
                       width={logo.width ?? 160}
                       height={logo.height ?? 60}
