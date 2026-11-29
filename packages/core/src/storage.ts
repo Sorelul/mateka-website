@@ -16,14 +16,29 @@ import type { FileVisibility } from '@mateka/db/values'
 
 import { invalid, ok, type Result } from './services/context'
 
-export const ALLOWED_MIME_TYPES = [
+/** Pozele: singurele permise în `public/` (pozele produselor, logo-uri). */
+export const IMAGE_MIME_TYPES = [
   'image/jpeg',
   'image/png',
   'image/webp',
   'image/heic',
   'image/heif',
-  'application/pdf',
+  'image/gif',
+  'image/avif',
 ] as const
+
+/** Documentele: doar în `private/` (fișierele clienților), ca în Payload. */
+export const DOCUMENT_MIME_TYPES = [
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'text/csv',
+  'text/plain',
+] as const
+
+export const ALLOWED_MIME_TYPES = [...IMAGE_MIME_TYPES, ...DOCUMENT_MIME_TYPES] as const
 export type AllowedMimeType = (typeof ALLOWED_MIME_TYPES)[number]
 
 export const MAX_FILE_BYTES = 10_000_000
@@ -34,13 +49,36 @@ const EXTENSIONS: Record<AllowedMimeType, string> = {
   'image/webp': 'webp',
   'image/heic': 'heic',
   'image/heif': 'heif',
+  'image/gif': 'gif',
+  'image/avif': 'avif',
   'application/pdf': 'pdf',
+  'application/msword': 'doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'application/vnd.ms-excel': 'xls',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'text/csv': 'csv',
+  'text/plain': 'txt',
 }
 
-const KEY_PATTERN = /^(public|private)\/[0-9a-f]{2}\/[0-9a-f]{32}\.(jpg|png|webp|heic|heif|pdf)$/
+const KEY_PATTERN =
+  /^(public|private)\/[0-9a-f]{2}\/[0-9a-f]{32}\.(jpg|png|webp|heic|heif|gif|avif|pdf|doc|docx|xls|xlsx|csv|txt)$/
 
 export const isAllowedMimeType = (type: string): type is AllowedMimeType =>
   (ALLOWED_MIME_TYPES as readonly string[]).includes(type)
+
+export const isImageMimeType = (type: string): boolean => (IMAGE_MIME_TYPES as readonly string[]).includes(type)
+
+/** Extensia de pe disc pentru un tip permis. */
+export const extensionForMimeType = (type: AllowedMimeType): string => EXTENSIONS[type]
+
+/**
+ * O cheie nouă, aleatorie, de forma pe care o acceptă `storagePath`: „private/3f/3f9a…c1.pdf”.
+ * `saveFile` o folosește; copierea din Payload la fel, ca cheile să arate identic.
+ */
+export const newStorageKey = (visibility: FileVisibility, type: AllowedMimeType): string => {
+  const name = randomBytes(16).toString('hex')
+  return `${visibility}/${name.slice(0, 2)}/${name}.${EXTENSIONS[type]}`
+}
 
 /** Folderul de stocare, din STORAGE_DIR (cale absolută). */
 export const storageRoot = (): string => {
@@ -67,37 +105,80 @@ const startsWith = (bytes: Uint8Array, signature: number[], offset = 0): boolean
 const ascii = (bytes: Uint8Array, start: number, end: number): string =>
   String.fromCharCode(...bytes.subarray(start, end))
 
-/** Tipul real, după primii octeți (nu după ce spune browserul). Null pentru orice altceva. */
-export const sniffMimeType = (bytes: Uint8Array): AllowedMimeType | null => {
+/**
+ * Familia reală, după primii octeți (nu după ce spune browserul). Word și Excel vechi au același
+ * început (OLE), la fel docx și xlsx (ZIP), iar CSV și text nu au semnătură: pentru ele tipul exact
+ * vine din ce declară browserul, dacă se potrivește cu familia. Null pentru orice altceva.
+ */
+type SniffedFamily = AllowedMimeType | 'ole' | 'zip' | 'text'
+
+const sniffFamily = (bytes: Uint8Array): SniffedFamily | null => {
   if (startsWith(bytes, [0xff, 0xd8, 0xff])) return 'image/jpeg'
   if (startsWith(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png'
   if (ascii(bytes, 0, 4) === 'RIFF' && ascii(bytes, 8, 12) === 'WEBP') return 'image/webp'
+  if (ascii(bytes, 0, 6) === 'GIF87a' || ascii(bytes, 0, 6) === 'GIF89a') return 'image/gif'
   if (ascii(bytes, 0, 5) === '%PDF-') return 'application/pdf'
   if (ascii(bytes, 4, 8) === 'ftyp') {
     const brand = ascii(bytes, 8, 12)
+    if (['avif', 'avis'].includes(brand)) return 'image/avif'
     if (['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx'].includes(brand)) return 'image/heic'
     if (['mif1', 'msf1', 'heif'].includes(brand)) return 'image/heif'
   }
+  if (startsWith(bytes, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) return 'ole'
+  if (startsWith(bytes, [0x50, 0x4b, 0x03, 0x04])) return 'zip'
+  // Text: fără octeți 0 în primii 8 KB (un fișier binar aproape sigur îi are).
+  if (!bytes.subarray(0, 8192).includes(0)) return 'text'
   return null
 }
 
+const FAMILY_OF: Partial<Record<AllowedMimeType, SniffedFamily>> = {
+  'application/msword': 'ole',
+  'application/vnd.ms-excel': 'ole',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'zip',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'zip',
+  'text/csv': 'text',
+  'text/plain': 'text',
+}
+
+/** Tipul real al pozelor și PDF-urilor; pentru restul, null (au nevoie și de tipul declarat). */
+export const sniffMimeType = (bytes: Uint8Array): AllowedMimeType | null => {
+  const family = sniffFamily(bytes)
+  return family && isAllowedMimeType(family) ? family : null
+}
+
 const TOO_BIG = 'Fișierul e prea mare: cel mult 10 MB. Trimite o poză mai mică sau un PDF mai scurt.'
-const BAD_TYPE = 'Se pot încărca doar poze (JPG, PNG, WEBP, HEIC) și PDF-uri.'
+const BAD_TYPE_PRIVATE =
+  'Se pot încărca poze (JPG, PNG, WEBP, HEIC, GIF, AVIF), PDF-uri și documente Word, Excel, CSV sau text.'
+const BAD_TYPE_PUBLIC = 'Aici se pot pune doar poze: JPG, PNG, WEBP, HEIC, GIF sau AVIF.'
 
 export type UploadCheck = { mimeType: AllowedMimeType; sizeBytes: number }
 
-/** Verifică mărimea și tipul (cel declarat și cel real). Mesajele sunt pe câmpul `file`. */
-export const checkUpload = (bytes: Uint8Array, declaredType: string): Result<UploadCheck> => {
+/**
+ * Verifică mărimea și tipul (cel declarat și cel real). În `public/` intră doar poze; documentele
+ * (Word, Excel, CSV, text) doar în `private/`. Mesajele sunt pe câmpul `file`.
+ */
+export const checkUpload = (
+  bytes: Uint8Array,
+  declaredType: string,
+  visibility: FileVisibility = 'private',
+): Result<UploadCheck> => {
+  const badType = visibility === 'public' ? BAD_TYPE_PUBLIC : BAD_TYPE_PRIVATE
   if (bytes.byteLength === 0) return invalid('Fișierul e gol.', { file: 'Fișierul e gol. Alege altul.' })
   if (bytes.byteLength > MAX_FILE_BYTES) return invalid(TOO_BIG, { file: TOO_BIG })
-  const sniffed = sniffMimeType(bytes)
   const declared = declaredType.toLowerCase().split(';')[0]!.trim()
-  // HEIC și HEIF sunt același fel de fișier; telefoanele le declară când așa, când așa.
-  const sameFamily =
-    sniffed === declared ||
-    (sniffed !== null && sniffed.startsWith('image/hei') && declared.startsWith('image/hei'))
-  if (!sniffed || !isAllowedMimeType(declared) || !sameFamily) return invalid(BAD_TYPE, { file: BAD_TYPE })
-  return ok({ mimeType: sniffed, sizeBytes: bytes.byteLength })
+  if (!isAllowedMimeType(declared)) return invalid(badType, { file: badType })
+  if (visibility === 'public' && !isImageMimeType(declared)) return invalid(badType, { file: badType })
+  const family = sniffFamily(bytes)
+  if (!family) return invalid(badType, { file: badType })
+  // Poze și PDF: tipul real decide. HEIC și HEIF sunt același fel de fișier; telefoanele le declară când așa, când așa.
+  if (isAllowedMimeType(family)) {
+    const sameFamily = family === declared || (family.startsWith('image/hei') && declared.startsWith('image/hei'))
+    return sameFamily ? ok({ mimeType: family, sizeBytes: bytes.byteLength }) : invalid(badType, { file: badType })
+  }
+  // Word, Excel, CSV, text: tipul declarat, dacă se potrivește cu ce arată octeții.
+  return FAMILY_OF[declared] === family
+    ? ok({ mimeType: declared, sizeBytes: bytes.byteLength })
+    : invalid(badType, { file: badType })
 }
 
 export type StoredFile = { storageKey: string; mimeType: AllowedMimeType; sizeBytes: number }
@@ -110,15 +191,26 @@ export const saveFile = async (
   input: { visibility: FileVisibility; bytes: Uint8Array; mimeType: string },
   root: string = storageRoot(),
 ): Promise<Result<StoredFile>> => {
-  const checked = checkUpload(input.bytes, input.mimeType)
+  const checked = checkUpload(input.bytes, input.mimeType, input.visibility)
   if (!checked.ok) return checked
-  const name = randomBytes(16).toString('hex')
-  const storageKey = `${input.visibility}/${name.slice(0, 2)}/${name}.${EXTENSIONS[checked.data.mimeType]}`
+  const storageKey = newStorageKey(input.visibility, checked.data.mimeType)
+  await writeStoredFile(storageKey, input.bytes, root)
+  return ok({ storageKey, ...checked.data })
+}
+
+/**
+ * Scrie octeții la o cheie dată (de `saveFile` sau de copierea din Payload, care își păstrează cheile
+ * la re-rulare). Nu verifică tipul: asta e treaba celui care cheamă.
+ */
+export const writeStoredFile = async (
+  storageKey: string,
+  bytes: Uint8Array,
+  root: string = storageRoot(),
+): Promise<void> => {
   const full = storagePath(storageKey, root)
   await mkdir(path.dirname(full), { recursive: true })
   // `wx`: nu suprascrie niciodată un fișier existent. 0o640: îl citesc doar contul abonamentului și grupul lui.
-  await writeFile(full, input.bytes, { flag: 'wx', mode: 0o640 })
-  return ok({ storageKey, ...checked.data })
+  await writeFile(full, bytes, { flag: 'wx', mode: 0o640 })
 }
 
 export const readStoredFile = async (storageKey: string, root: string = storageRoot()): Promise<Buffer> =>

@@ -6,7 +6,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 
 import type { Db } from '@mateka/db'
-import { rateLimits, sessions, users, verifications } from '@mateka/db/schema'
+import { auditLog, rateLimits, sessions, users, verifications } from '@mateka/db/schema'
 import { eq, like } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest'
 
@@ -79,7 +79,7 @@ describe('rute oprite', () => {
     const signUp = await post(auth, '/sign-up/email', { email, password: PASSWORD, name: 'Test local' })
     expect(signUp.status).toBe(404)
     expect(await db.select().from(users).where(eq(users.email, email))).toHaveLength(0)
-    for (const path of ['/update-user', '/change-email', '/delete-user', '/sign-in/social']) {
+    for (const path of ['/update-user', '/change-email', '/delete-user', '/sign-in/social', '/revoke-other-sessions', '/list-sessions']) {
       expect((await post(auth, path, {})).status, path).toBe(404)
     }
   })
@@ -120,6 +120,29 @@ describe('conturi oprite și linkuri de parolă', () => {
     const stale = await post(auth, '/reset-password', { newPassword: 'parola-noua-5678', token: tokenFrom(second!.url) }, ip)
     expect(stale.status).toBe(400)
     expect(await stale.json()).toMatchObject({ code: 'INVALID_TOKEN' })
+  })
+
+  it('„Schimbă parola” închide celelalte sesiuni chiar dacă browserul cere altfel și scrie în istoric', async () => {
+    const user = await createUser()
+    const ip = { 'x-forwarded-for': newIp() }
+    const first = await signIn(auth, user.email, PASSWORD, ip)
+    expect(first.status).toBe(200)
+    expect((await signIn(auth, user.email, PASSWORD, ip)).status).toBe(200)
+    const cookie = first.headers
+      .getSetCookie()
+      .map((value) => value.split(';')[0])
+      .join('; ')
+    const change = await post(
+      auth,
+      '/change-password',
+      { currentPassword: PASSWORD, newPassword: 'parola-schimbata-123', revokeOtherSessions: false },
+      { ...ip, cookie },
+    )
+    expect(change.status).toBe(200)
+    // Rămâne doar sesiunea nouă, dată celui care a schimbat parola.
+    expect(await db.select().from(sessions).where(eq(sessions.userId, user.id))).toHaveLength(1)
+    const history = await db.select().from(auditLog).where(eq(auditLog.entityId, user.id))
+    expect(history.some((row) => row.summary.includes('parola'))).toBe(true)
   })
 
   it('„Am uitat parola” răspunde la fel pentru o adresă cu cont, fără cont sau cu cont oprit', async () => {

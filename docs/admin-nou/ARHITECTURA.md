@@ -105,3 +105,28 @@ Pașii exacți sunt în `docs/deploy-plesk.md`. Pe scurt:
 - Nimeni nu face commit sau push; le face coordonatorul, când cere proprietarul.
 - Pe baza locală Payload (`mateka`) nu se răspunde niciodată „da” la întrebarea „data loss will occur, proceed?”. Build-urile locale ale site-ului merg cu `SKIP_PROD_MIGRATIONS=1`.
 - Testele care ating baza folosesc o bază de test separată, creată și ștearsă de test (`mateka_test_…`, vezi `packages/core/test/global-setup.ts`). Toate testele adminului nou: `npm run test:admin`.
+
+## Etapa 2: cine ce deține
+
+Patru lucrători în paralel, în aceeași copie a repo-ului. Fiecare scrie doar în folderele lui; restul îl citește. Migrările, dependențele (`package.json`, `package-lock.json`), `apps/admin/next.config.ts`, `packages/core/package.json` și fișierele altui lucrător le schimbă doar coordonatorul, la cerere.
+
+| Lucrător | Scrie în | Port, build, bază |
+|---|---|---|
+| B. Clienți | `packages/core/src/services/customers*.ts`, `src/forms/customers*.ts`, `test/customers*`; `apps/admin/src/app/(admin)/clienti/**`, `apps/admin/src/app/fisiere/**`, `apps/admin/test/clienti*` | 3031, `.next-clienti`, `mateka_lane_clienti` |
+| C. Catalog | `packages/core/src/services/{products,categories,brands,images,history}*.ts`, `src/forms/{products,categories,brands}*.ts`, testele lor; `apps/admin/src/app/(admin)/{produse,categorii}/**`, `apps/admin/src/app/poze/**`, `apps/admin/src/components/{editor,history}/**`, `apps/admin/test/{produse,categorii}*` | 3032, `.next-catalog`, `mateka_lane_catalog` |
+| D. Echipa și date de pe site | `packages/core/src/services/{team,settings,account}*.ts`, `src/forms/{team,settings,account}*.ts`, testele lor, `packages/core/src/users.ts`; `apps/admin/src/app/(admin)/{echipa,date-site,contul-meu}/**`, `apps/admin/test/{echipa,date-site,contul-meu}*` | 3033, `.next-echipa`, `mateka_lane_echipa` |
+| F. Copierea din Payload | `apps/site/src/seed/copy/**`, `apps/site/src/seed/copy-to-new-db.ts`, scriptul din `apps/site/package.json`, `docs/admin-nou/copiere.md` | fără server; `mateka_copy_test` |
+
+Contracte între ei (semnătura nu se schimbă fără coordonator):
+
+- `linkCustomer(tx, contact, opts)` în `@mateka/core/services/customers-link` (B): leagă o cerere de client după regulile de azi; rulează în tranzacția celui care cheamă; fără verificare de drepturi (o face serviciul cererii). Întoarce `{ customerId: number | null, review }`: fără telefon valid și fără email nu se creează client, cererea rămâne „de verificat”. Cererile trimit mereu `opts.origin` (`site` sau `telefon`). Ia blocaje pe telefon/email (două cereri simultane cu același număr nou fac un singur client), adaugă la client telefonul sau emailul nou și îi crește versiunea. `searchCustomers(ctx, query)` merge cu „Vede” la clienți sau „Modifică” la cereri. La unire, cererile mutate primesc versiune nouă și rând în istoric. **Ordinea blocajelor:** `linkCustomer` se cheamă înainte de orice blocaj pe o cerere (unirea blochează întâi clienții, apoi cererile; invers ar da deadlock), cu izolare READ COMMITTED; erorile Postgres 40P01 și 23503 devin `conflict` sau se reîncearcă o dată. Cererile fără client (`customerId: null`) le arată modulul Cereri la „De verificat”, nu Clienți.
+- `searchProductsForPicker(ctx, query, opts)` în `@mateka/core/services/products-picker` (C): căutarea de produse pentru rândurile unei cereri.
+- `/fisiere/[id]` (B) servește fișierele private, după dreptul pe ce le deține (client → `clienti`, cerere → `cereri`). `/poze/[id]` (C) servește pozele publice în admin.
+- `HistoryList` din `apps/admin/src/components/history` și `@mateka/core/services/history` (C): „Cine ce a schimbat”, refolosit de toate modulele. Istoricul pentru `site_settings` cere „Vede” la Date de pe site, iar pentru conturi doar administratorul: acolo apar adresele care primesc cererile și drepturile.
+- Site-ul citește datele de pe site fără câmpurile interne (adresele care primesc cererile, confirmarea pentru client).
+- **Prețurile pe site (E).** Contează `saleMode` al produsului, ales în admin la fiecare produs (și la cherestea): doar la `price` se arată `priceBani` cu `priceUnit`. La „Cere ofertă” `priceBani` e un preț intern, pentru oferte: nu apare în pagină, în JSON-LD sau în datele trimise browserului. Regula veche din `product-labels.ts` (cherestea = fără preț) dispare. `on_order` fără zile se arată „La comandă”.
+- **Categoria `cherestea`.** Site-ul o recunoaște după slug (căutarea pe dimensiuni). Adminul nu lasă slug-ul ei să se schimbe și nu o lasă ștearsă sau arhivată.
+- **Pozele:** `alt` gol înseamnă „folosește titlul” (site-ul pune `alt || title`).
+- `sanitizeProductHtml` din `@mateka/core/html` (coordonator): orice HTML de descriere trece pe aici.
+
+Fiecare își pornește adminul cu `NEXT_DIST_DIR`, `DATABASE_URL`, `BETTER_AUTH_URL` și `STORAGE_DIR` proprii, pe baza lui (creată și migrată de el, ștearsă la final). Nimeni nu rulează `next build` și nu folosește panoul de browser comun: verificarea vizuală o face coordonatorul.

@@ -27,6 +27,8 @@ const eslintConfig = [
   {
     ignores: [
       '.next/',
+      // Build-urile lucrătorilor care rulează în paralel (NEXT_DIST_DIR=.next-…).
+      '.next-*/',
       // Fișierul de pornire pentru Passenger e CommonJS (require), intenționat.
       'server.cjs',
       'next-env.d.ts',

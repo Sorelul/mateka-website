@@ -16,12 +16,12 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 
 import { passwordLinkEmail, sendEmail } from '@mateka/core/email'
-import { endPasswordLinks } from '@mateka/core/users'
+import { endPasswordLinks, passwordChanged } from '@mateka/core/users'
 import { getDb } from '@mateka/db'
 import { accounts, rateLimits, sessions, users, verifications } from '@mateka/db/schema'
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
-import { APIError } from 'better-auth/api'
+import { APIError, createAuthMiddleware } from 'better-auth/api'
 import { and, eq } from 'drizzle-orm'
 
 import { COOKIE_PREFIX } from './auth-cookie'
@@ -37,7 +37,8 @@ export const PASSWORD_LINK_SECONDS = 60 * 60 * 24
 /**
  * Rutele Better Auth pe care adminul nu le folosește: fără înregistrare, fără conturi Google & co.,
  * fără schimbarea emailului sau ștergerea contului de către om (le face administratorul, la Echipa).
- * Folosim doar: /sign-in/email, /sign-out, /get-session, /request-password-reset, /reset-password(/:cod).
+ * Folosim doar: /sign-in/email, /sign-out, /get-session, /request-password-reset, /reset-password(/:cod)
+ * și /change-password (Contul meu). Sesiunile celorlalți le închide serviciul, nu omul din browser.
  */
 export const DISABLED_AUTH_PATHS = [
   '/sign-up/email',
@@ -54,6 +55,11 @@ export const DISABLED_AUTH_PATHS = [
   '/delete-user/callback',
   '/send-verification-email',
   '/verify-email',
+  '/list-sessions',
+  '/revoke-session',
+  '/revoke-sessions',
+  '/revoke-other-sessions',
+  '/update-session',
 ]
 
 /**
@@ -90,8 +96,14 @@ const ipAddressOptions = () => ({
 
 type LinkSlot = { url: string | null; deliver: boolean; delivered: boolean; error: string | null }
 
-/** Când adminul (sau linia de comandă) cere linkul, îl prindem aici ca să-l poată și afișa. */
-const linkCapture = new AsyncLocalStorage<LinkSlot>()
+/**
+ * Când adminul (sau linia de comandă) cere linkul, îl prindem aici ca să-l poată și afișa.
+ * Pe globalThis, ca instanța Better Auth (`getAuth`): Next încarcă fișierul de mai multe ori (ruta
+ * /api/auth și paginile/acțiunile au copii separate), iar instanța făcută de o copie trebuie să vadă
+ * slotul pus de alta. Altfel Echipa ar spune „n-am putut face linkul” deși linkul s-a făcut și trimis.
+ */
+const globalForLinks = globalThis as typeof globalThis & { __matekaLinkCapture?: AsyncLocalStorage<LinkSlot> }
+const linkCapture = (globalForLinks.__matekaLinkCapture ??= new AsyncLocalStorage<LinkSlot>())
 
 const hasPassword = async (userId: string): Promise<boolean> => {
   const rows = await getDb()
@@ -223,6 +235,26 @@ export const createAuth = () => {
           },
         },
       },
+    },
+    hooks: {
+      // „Schimbă parola” închide mereu celelalte sesiuni, orice ar trimite browserul.
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== '/change-password') return
+        return { context: { ...ctx, body: { ...(ctx.body as object), revokeOtherSessions: true } } }
+      }),
+      // După „Schimbă parola” din Contul meu: linkurile de parolă încă valabile nu mai merg, iar schimbarea
+      // intră în istoric. Doar când Better Auth a reușit (altfel întoarce o eroare, nu utilizatorul).
+      // Parola e deja schimbată aici: dacă istoricul nu se poate scrie, omul tot vede „parola s-a schimbat”.
+      after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== '/change-password') return
+        const returned = ctx.context.returned as { user?: { id?: string } } | APIError | undefined
+        if (!returned || returned instanceof APIError || !returned.user?.id) return
+        try {
+          await passwordChanged(getDb(), returned.user.id, new Date())
+        } catch (error) {
+          console.error('[auth] parola s-a schimbat, dar istoricul și linkurile vechi nu s-au putut actualiza', error)
+        }
+      }),
     },
     telemetry: { enabled: false },
   })

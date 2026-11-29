@@ -14,6 +14,9 @@ loadEnvConfig(repoRoot, process.env.NODE_ENV !== 'production', console, true)
 const nextConfig: NextConfig = {
   // Fără AGENTS.md generat de `next dev`: regulile proiectului stau în docs/admin-nou/ARHITECTURA.md.
   agentRules: false,
+  // Fiecare lucrător își pornește adminul în folderul lui (ex.: NEXT_DIST_DIR=.next-clienti), ca mai multe
+  // `next dev` să meargă în paralel fără să-și strice build-urile. Implicit: .next.
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   transpilePackages: ['@mateka/db', '@mateka/core'],
   // `next dev` deschis pe 127.0.0.1 (nu doar pe localhost). Doar pentru dezvoltare.
   allowedDevOrigins: ['127.0.0.1'],
@@ -23,19 +26,29 @@ const nextConfig: NextConfig = {
     root: repoRoot,
   },
   async headers() {
-    const headers = [
+    const common = [
       // Adminul nu se pune în iframe-ul nimănui (clickjacking) și nu apare în Google.
       { key: 'X-Frame-Options', value: 'DENY' },
-      { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
       { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
       { key: 'X-Content-Type-Options', value: 'nosniff' },
       { key: 'Referrer-Policy', value: 'same-origin' },
     ]
     // Doar în producție (pe server e https): browserul ține minte un an să vină doar pe https.
     if (process.env.NODE_ENV === 'production') {
-      headers.push({ key: 'Strict-Transport-Security', value: 'max-age=31536000' })
+      common.push({ key: 'Strict-Transport-Security', value: 'max-age=31536000' })
     }
-    return [{ source: '/:path*', headers }]
+    // Un antet CSP pus aici înlocuiește CSP-ul pus de rută. Fișierele (/fisiere, /poze) primesc deci aici
+    // ambele reguli: `sandbox` (conținutul lor nu rulează ca pagină) și `frame-ancestors 'none'`.
+    return [
+      {
+        source: '/((?!fisiere/|poze/).*)',
+        headers: [...common, { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" }],
+      },
+      {
+        source: '/:folder(fisiere|poze)/:path*',
+        headers: [...common, { key: 'Content-Security-Policy', value: "sandbox; frame-ancestors 'none'" }],
+      },
+    ]
   },
 }
 

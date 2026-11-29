@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD CONSTRAINT "users_role_admin_check" CHECK ((role = 'admin') = is_admin);

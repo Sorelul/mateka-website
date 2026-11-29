@@ -67,7 +67,8 @@ export type ProductSpec = { label: string; value: string }
 export const CUSTOMER_KINDS = ['person', 'company', 'tradesman'] as const
 export type CustomerKind = (typeof CUSTOMER_KINDS)[number]
 
-export const CUSTOMER_SOURCES = ['site', 'manual'] as const
+/** De unde a apărut clientul: din formularul site-ului, dintr-o cerere primită la telefon sau adăugat de mână. */
+export const CUSTOMER_SOURCES = ['site', 'telefon', 'manual'] as const
 export type CustomerSource = (typeof CUSTOMER_SOURCES)[number]
 
 // ——— Cereri și oferte ———

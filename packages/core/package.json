@@ -17,7 +17,10 @@
     "./users": "./src/users.ts",
     "./services/context": "./src/services/context.ts",
     "./services/suppliers": "./src/services/suppliers.ts",
-    "./services/home": "./src/services/home.ts"
+    "./services/home": "./src/services/home.ts",
+    "./services/*": "./src/services/*.ts",
+    "./forms/*": "./src/forms/*.ts",
+    "./html": "./src/html.ts"
   },
   "scripts": {
     "test": "vitest run",
@@ -27,11 +30,14 @@
     "@mateka/db": "*",
     "drizzle-orm": "0.45.2",
     "resend": "6.39.0",
+    "sanitize-html": "2.18.2",
+    "sharp": "0.35.4",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "22.19.9",
     "@types/pg": "8.20.0",
+    "@types/sanitize-html": "2.16.2",
     "pg": "8.20.0",
     "typescript": "5.7.3",
     "vitest": "4.0.18"

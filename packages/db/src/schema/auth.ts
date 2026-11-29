@@ -9,9 +9,10 @@
  * Un coleg care a scris ceva (note, istoric, oferte) nu se mai șterge: cheile spre el sunt
  * `restrict`, iar contul se oprește cu `active = false`. Doar sesiunile și parola se șterg odată cu el.
  */
-import { bigint, boolean, index, integer, jsonb, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core'
+import { sql } from 'drizzle-orm'
+import { bigint, boolean, check, index, integer, jsonb, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core'
 
-import { moment, timestamps } from './columns'
+import { moment, timestamps, version } from './columns'
 import type { TeamRole, UserPermissions } from './values'
 
 /** Id text aleator; Better Auth își pune singur id-ul, asta e pentru inserările noastre (copiere, teste). */
@@ -41,8 +42,14 @@ export const users = pgTable(
     permissions: jsonb().$type<UserPermissions>().notNull().default({}),
     /** „Ultima intrare”, scrisă de admin cel mult o dată la câteva minute. */
     lastSeenAt: moment(),
+    /** Crește la fiecare schimbare din Echipa / Contul meu (nu la login), contra salvărilor simultane. */
+    version: version(),
   },
-  (t) => [uniqueIndex('users_email_unique').on(t.email)],
+  (t) => [
+    uniqueIndex('users_email_unique').on(t.email),
+    // Rolul „Administrator” și bifa isAdmin merg mereu împreună (altfel ecranul ar arăta altceva decât drepturile).
+    check('users_role_admin_check', sql`(role = 'admin') = is_admin`),
+  ],
 )
 
 export const sessions = pgTable(

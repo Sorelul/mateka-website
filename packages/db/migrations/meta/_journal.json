@@ -22,6 +22,41 @@
       "when": 1795955053944,
       "tag": "0002_nume-unic-furnizori",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795956847650,
+      "tag": "0003_versiune-categorii-marci",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795957056989,
+      "tag": "0004_versiune-conturi-setari",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795958537147,
+      "tag": "0005_rulari-copiere",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795959030488,
+      "tag": "0006_rol-admin-consistent",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795959763382,
+      "tag": "0007_registru-copiere",
+      "breakpoints": true
     }
   ]
 }

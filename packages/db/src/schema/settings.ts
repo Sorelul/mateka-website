@@ -6,7 +6,7 @@ import { sql } from 'drizzle-orm'
 import { boolean, check, integer, jsonb, pgTable, text } from 'drizzle-orm/pg-core'
 
 import { users } from './auth'
-import { updatedAt } from './columns'
+import { updatedAt, version } from './columns'
 import type { SitePhone } from './values'
 
 export const siteSettings = pgTable(
@@ -39,6 +39,7 @@ export const siteSettings = pgTable(
     /** Clientul primește o confirmare pe email, dacă și-a lăsat adresa. */
     sendClientConfirmation: boolean().notNull().default(true),
 
+    version: version(),
     updatedAt: updatedAt(),
     updatedById: text().references(() => users.id, { onDelete: 'restrict' }),
   },

@@ -21,7 +21,8 @@
     "db:down": "docker compose down",
     "seed": "cross-env NODE_OPTIONS=--no-deprecation payload run ./src/seed/index.ts",
     "import:old-site": "cross-env NODE_OPTIONS=--no-deprecation payload run ./src/seed/import-old-site.ts",
-    "customers:link": "cross-env NODE_OPTIONS=--no-deprecation payload run ./src/seed/link-customers.ts"
+    "customers:link": "cross-env NODE_OPTIONS=--no-deprecation payload run ./src/seed/link-customers.ts",
+    "copy:new-db": "cross-env NODE_ENV=production SKIP_PROD_MIGRATIONS=1 NODE_OPTIONS=--no-deprecation payload run ./src/seed/copy-to-new-db.ts --"
   },
   "dependencies": {
     "@payloadcms/db-postgres": "3.94.2",

@@ -124,7 +124,14 @@ const Sidebar = ({ user, modules, badges, pathname }: { user: ShellUser; modules
     })}
 
     <div className="mt-auto flex flex-col gap-3 border-t border-sidebar-border px-3 pt-4">
-      <UserCard user={user} tone="dark" />
+      <Link
+        href="/contul-meu"
+        aria-current={isActive(pathname, '/contul-meu') ? 'page' : undefined}
+        className="-mx-2 flex flex-col gap-1 rounded-[10px] px-2 py-1.5 hover:bg-white/8 focus-visible:ring-3 focus-visible:ring-primary/60 focus-visible:outline-none"
+      >
+        <UserCard user={user} tone="dark" />
+        <span className="pl-[52px] text-sm text-sidebar-muted underline underline-offset-4">Contul meu</span>
+      </Link>
       <SignOutButton className="justify-start px-0 text-[15px] text-sidebar-foreground underline-offset-4 hover:bg-transparent hover:underline" />
     </div>
   </nav>
@@ -134,7 +141,10 @@ const Sidebar = ({ user, modules, badges, pathname }: { user: ShellUser; modules
 const BottomNav = ({ user, modules, badges, pathname }: { user: ShellUser; modules: AdminModule[]; badges: ShellBadges; pathname: string }) => {
   const pinned = [...modules.filter((m) => m.phone), ...modules.filter((m) => !m.phone)].slice(0, 3)
   const rest = modules.filter((module) => !pinned.includes(module))
-  const moreActive = isActive(pathname, HOME.href) || rest.some((module) => isActive(pathname, module.href))
+  const moreActive =
+    isActive(pathname, HOME.href) ||
+    isActive(pathname, '/contul-meu') ||
+    rest.some((module) => isActive(pathname, module.href))
   const item = (active: boolean) =>
     cn(
       'flex min-h-[52px] flex-1 flex-col items-center justify-center gap-0.5 rounded-lg text-[13px] focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none',
@@ -192,7 +202,14 @@ const BottomNav = ({ user, modules, badges, pathname }: { user: ShellUser; modul
             })}
           </div>
           <div className="flex flex-col gap-3 border-t border-line pt-4">
-            <UserCard user={user} tone="light" />
+            <Link
+              href="/contul-meu"
+              aria-current={isActive(pathname, '/contul-meu') ? 'page' : undefined}
+              className="-mx-2 flex flex-col gap-1 rounded-[10px] px-2 py-1.5 hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none"
+            >
+              <UserCard user={user} tone="light" />
+              <span className="pl-[52px] text-sm text-text-2 underline underline-offset-4">Contul meu</span>
+            </Link>
             <SignOutButton variant="outline" />
           </div>
         </SheetContent>

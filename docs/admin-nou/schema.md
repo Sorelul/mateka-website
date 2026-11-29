@@ -13,7 +13,7 @@ Schema e în `packages/db/src/schema/`, scrisă cu Drizzle 0.45. Aici e lista ta
   ```
   `drizzle-kit generate` aplică setarea. `drizzle-kit export` o ignoră și scoate nume camelCase, deci nu-l folosiți ca să verificați SQL-ul. În CHECK-uri numele coloanelor sunt scrise de mână, în snake_case.
 - **Momentele** sunt `timestamp(3) with time zone`, la milisecundă, cât ține un `Date` din JS. Așa o valoare citită și scrisă înapoi rămâne identică.
-- **Migrările** sunt în `packages/db/migrations`: `0000_schema-initiala` e schema de mai jos, așa cum a fost verificată; `0001_limite-login-si-furnizori` adaugă tabelul `rate_limits` și coloanele `search_text` și `version` la `suppliers`; `0002_nume-unic-furnizori` adaugă `suppliers.name_key` (numele normalizat, `NOT NULL`) cu index unic. 0002 presupune că `suppliers` e gol (adevărat peste tot când a fost scrisă: baza nouă nu are încă date); pe o bază cu furnizori, coloana s-ar completa întâi cu `normalizeSearch(name)`. Se fac cu `npm run db:generate` și se aplică cu `npm run db:migrate`.
+- **Migrările** sunt în `packages/db/migrations`: `0000_schema-initiala` e schema de mai jos, așa cum a fost verificată; `0001_limite-login-si-furnizori` adaugă tabelul `rate_limits` și coloanele `search_text` și `version` la `suppliers`; `0002_nume-unic-furnizori` adaugă `suppliers.name_key` (numele normalizat, `NOT NULL`) cu index unic. 0002 presupune că `suppliers` e gol (adevărat peste tot când a fost scrisă: baza nouă nu are încă date); pe o bază cu furnizori, coloana s-ar completa întâi cu `normalizeSearch(name)`. `0003_versiune-categorii-marci` adaugă `version` la `categories` și `brands`, iar `0004_versiune-conturi-setari` la `users` și `site_settings`, ca la celelalte tabele modificate din admin. La `users`, versiunea crește doar la schimbările din Echipa și Contul meu, nu la login. `0005_rulari-copiere` adaugă `legacy_copy_runs`, `0006_rol-admin-consistent` leagă rolul „admin” de `is_admin` (CHECK), iar `0007_registru-copiere` adaugă `legacy_copy_rows` (registrul copierii, mai jos). `drizzle.config.ts` refuză o bază numită `mateka` sau aceeași cu DATABASE_URL din `apps/site/.env`. Se fac cu `npm run db:generate` și se aplică cu `npm run db:migrate`.
 - **Better Auth, versiunea 1.7.3 sau mai nouă** (fixat la 1.7.27). Versiunile 1.7.0–1.7.2 cereau o coloană `issuer` în `account`, iar 1.7.3 a scos-o. Tabelele au nume la plural (`user` e cuvânt rezervat în Postgres), deci adaptorul primește:
   ```ts
   drizzleAdapter(db, {
@@ -214,7 +214,7 @@ Toate câmpurile trec la fel. `searchText` se calculează (nume, site, contact),
 | — | `origin`: `site` dacă are `consentAt`, altfel `telefon`; `createdById` gol |
 | `name`, `phone`, `email` | la fel (emailul cu litere mici); `phoneNormalized` calculat |
 | `delivery`, `address`, `message` | la fel |
-| `needsHelp`, `projectNote`, `smallOrderConfirmed` | 1:1 dacă Payload le are la copiere (se adaugă acum pe site); altfel `false`, gol, `false` |
+| `needsHelp`, `projectNote`, `smallOrderConfirmed` | Payload nu le are ca câmpuri: se scot din începutul mesajului, unde le pune formularul site-ului („Vrea ajutor cu lista. Ce construiește: …” → `needsHelp` + `projectNote`; „A confirmat în formular că vrea doar atât.” → `smallOrderConfirmed`). Altfel `false`, gol, `false` |
 | `customer`, `customerReview` | `customerId`, `customerReview` |
 | `items[]` | `quote_request_items`: `position` = ordinea, `kind` (gol → `lumber`, ca valoarea implicită din Payload), `productId`, `label` (gol → numele produsului sau „Rând fără descriere”), `thicknessCm`, `widthCm`, `lengthM`, `quantity`, `volumeM3`, `priceBasis` (gol → `m3`) |
 | `items[].unitPrice`, `items[].lineTotal` | `unitPriceBani`, `lineTotalBani` (× 100). Se copiază, nu se recalculează. |
@@ -251,6 +251,7 @@ Toate câmpurile trec la fel. `searchText` se calculează (nume, site, contact),
 - Tabelele-copil se înlocuiesc întregi, pentru fiecare părinte copiat, în aceeași tranzacție: telefoane, emailuri, note, rânduri, lungimi, redirecturi, poze și fișiere legate. Payload le dă id-uri text, deci nu au cheie de potrivire.
 - Fișierele de pe disc se copiază doar dacă lipsesc.
 - `createdAt` și `updatedAt` se trimit explicit, din Payload. Altfel valorile implicite pun ora copierii peste tot.
+- **Registrul** `legacy_copy_rows` (colecție, id Payload → id nou, `updatedAt`-ul din Payload copiat) se scrie în aceeași tranzacție cu rândul. Un rând din registru care lipsește din baza nouă a fost șters în admin și nu se mai adaugă. Un rând lucrat în admin, cu Payload mai nou decât versiunea din registru, e conflict la fiecare rulare, până îl rezolvă un om.
 
 **Ordinea:** conturi, fișiere, categorii (părinții întâi), mărci, furnizori, produse (cu lungimi, redirecturi și poze), clienți (cu telefoane, emailuri, note și fișiere), cereri (cu rânduri, trimiteri, notițe și fișiere), setări. La sfârșit se mută secvențele după maxim: `SELECT setval(pg_get_serial_sequence('"products"', 'id'), coalesce(max(id), 0) + 1, false) FROM products`, pentru fiecare tabel cu id păstrat.
 

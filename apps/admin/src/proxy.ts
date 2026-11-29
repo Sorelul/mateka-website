@@ -20,6 +20,11 @@ export const proxy = (request: NextRequest) => {
 }
 
 export const config = {
-  // Fără /api (login-ul și rutele își fac singure verificarea), fără fișierele statice.
-  matcher: ['/((?!api/|_next/|favicon\\.ico|robots\\.txt|.*\\.(?:svg|png|jpg|ico|webmanifest)$).*)'],
+  // Fără /api (login-ul și rutele își fac singure verificarea), fără fișierele statice și fără rutele de
+  // încărcare (`/poze`, `/clienti/<id>/fisiere`): când proxy-ul prinde un POST, Next citește tot corpul
+  // înainte de rută, deci limita de 10 MB n-ar mai putea refuza din antet. Rutele de încărcare își verifică
+  // singure originea, sesiunea, dreptul și mărimea, înainte să citească fișierul.
+  matcher: [
+    '/((?!api/|_next/|favicon\\.ico|robots\\.txt|poze$|clienti/[^/]+/fisiere$|.*\\.(?:svg|png|jpg|ico|webmanifest)$).*)',
+  ],
 }

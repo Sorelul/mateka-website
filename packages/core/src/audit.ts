@@ -30,11 +30,22 @@ export const writeAudit = async (db: DbOrTx, entry: AuditEntry): Promise<void> =
   })
 }
 
-const sameValue = (a: unknown, b: unknown): boolean => {
+/**
+ * JSON cu cheile obiectelor sortate, la orice adâncime: Postgres întoarce jsonb cu cheile în altă ordine
+ * decât le-am scris ({number,label} → {label,number}), iar asta nu e o schimbare.
+ */
+const canonicalJson = (value: unknown): string =>
+  JSON.stringify(value, (_key, inner: unknown) =>
+    inner && typeof inner === 'object' && !Array.isArray(inner) && !(inner instanceof Date)
+      ? Object.fromEntries(Object.entries(inner as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : inner,
+  )
+
+export const sameValue = (a: unknown, b: unknown): boolean => {
   if (a instanceof Date && b instanceof Date) return a.getTime() === b.getTime()
   if (a === b) return true
   if ((a ?? null) === null && (b ?? null) === null) return true
-  if (typeof a === 'object' && typeof b === 'object') return JSON.stringify(a) === JSON.stringify(b)
+  if (typeof a === 'object' && typeof b === 'object') return canonicalJson(a) === canonicalJson(b)
   return false
 }
 

@@ -11,7 +11,12 @@ import { requireActor, serviceContext } from '@/lib/session'
 
 export const metadata: Metadata = { title: 'Acasă' }
 
-const READY = new Set(['furnizori'])
+/** Modulele gata în adminul nou; restul au „În lucru”. Se completează pe măsură ce intră. */
+const READY = new Set(['clienti', 'produse', 'categorii', 'furnizori', 'echipa', 'date-site'])
+
+/** „A”, „A și B”, „A, B și C”. */
+const joinRo = (items: string[]): string =>
+  items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} și ${items[items.length - 1]}`
 
 export default async function HomePage() {
   const actor = await requireActor()
@@ -20,6 +25,7 @@ export default async function HomePage() {
   const toCall = badges.ok ? badges.data.cereri : undefined
   const firstName = actor.name.trim().split(/\s+/)[0] || actor.name
   const modules = visibleModules(actor)
+  const readyLabels = modules.filter((module) => READY.has(module.id)).map((module) => module.label)
 
   const todo =
     toCall === undefined
@@ -42,8 +48,14 @@ export default async function HomePage() {
         </CardHeader>
         <CardContent>
           <p className="text-base text-text-2">
-            Adminul nou se face pe bucăți. Acum merge <strong>Furnizori</strong>; restul le găsești în meniu, cu
-            „În lucru” până sunt gata. Până atunci, cererile, clienții și produsele le lucrezi în adminul de acum, pe site.
+            Adminul nou se face pe bucăți.{' '}
+            {readyLabels.length > 0 ? (
+              <>
+                Acum {readyLabels.length === 1 ? 'merge' : 'merg'} <strong>{joinRo(readyLabels)}</strong>;{' '}
+              </>
+            ) : null}
+            restul le găsești în meniu, cu „În lucru” până sunt gata. Până atunci, cererile, clienții și produsele le
+            lucrezi în adminul de acum, pe site.
           </p>
         </CardContent>
       </Card>

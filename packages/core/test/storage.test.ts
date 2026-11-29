@@ -8,8 +8,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   checkUpload,
   deleteStoredFile,
+  extensionForMimeType,
   fileResponseHeaders,
+  isStorageKey,
   MAX_FILE_BYTES,
+  newStorageKey,
   readStoredFile,
   saveFile,
   sniffMimeType,
@@ -21,6 +24,11 @@ const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 
 const PDF = new TextEncoder().encode('%PDF-1.7\n%âãÏÓ\n1 0 obj\n<<>>\nendobj\n')
 const HEIC = Uint8Array.from([0, 0, 0, 24, ...new TextEncoder().encode('ftypheic'), 0, 0, 0, 0])
 const TEXT = new TextEncoder().encode('<script>alert(1)</script>')
+const GIF = new TextEncoder().encode('GIF89a\u0001\u0000\u0001\u0000')
+const AVIF = Uint8Array.from([0, 0, 0, 28, ...new TextEncoder().encode('ftypavif'), 0, 0, 0, 0])
+const ZIP = Uint8Array.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0, 0, 0])
+const OLE = Uint8Array.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0])
+const CSV = new TextEncoder().encode('nume;telefon\nIon;0700 000 001\n')
 
 let root: string
 
@@ -39,6 +47,18 @@ describe('tipul real al fișierului', () => {
     expect(sniffMimeType(HEIC)).toBe('image/heic')
     expect(sniffMimeType(Uint8Array.from([0xff, 0xd8, 0xff, 0xe0]))).toBe('image/jpeg')
     expect(sniffMimeType(TEXT)).toBeNull()
+    expect(sniffMimeType(GIF)).toBe('image/gif')
+    expect(sniffMimeType(AVIF)).toBe('image/avif')
+    // Word/Excel/CSV nu au tip doar din octeți: au nevoie și de ce declară browserul.
+    expect(sniffMimeType(ZIP)).toBeNull()
+    expect(sniffMimeType(OLE)).toBeNull()
+  })
+
+  it('cheile noi au forma acceptată și extensia tipului', () => {
+    const key = newStorageKey('private', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    expect(key).toMatch(/^private\/[0-9a-f]{2}\/[0-9a-f]{32}\.xlsx$/)
+    expect(isStorageKey(key)).toBe(true)
+    expect(extensionForMimeType('image/avif')).toBe('avif')
   })
 })
 
@@ -54,9 +74,33 @@ describe('checkUpload', () => {
       expect(result.ok, type).toBe(false)
       if (!result.ok) {
         expect(result.error.code).toBe('invalid')
-        expect(result.error.fields?.file).toBe('Se pot încărca doar poze (JPG, PNG, WEBP, HEIC) și PDF-uri.')
+        expect(result.error.fields?.file).toBe(
+          'Se pot încărca poze (JPG, PNG, WEBP, HEIC, GIF, AVIF), PDF-uri și documente Word, Excel, CSV sau text.',
+        )
       }
     }
+  })
+
+  it('primește documentele doar dacă octeții se potrivesc cu tipul declarat', () => {
+    const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    const XLS = 'application/vnd.ms-excel'
+    expect(checkUpload(ZIP, DOCX)).toEqual({ ok: true, data: { mimeType: DOCX, sizeBytes: ZIP.byteLength } })
+    expect(checkUpload(OLE, XLS)).toEqual({ ok: true, data: { mimeType: XLS, sizeBytes: OLE.byteLength } })
+    expect(checkUpload(CSV, 'text/csv; charset=utf-8').ok).toBe(true)
+    expect(checkUpload(CSV, 'text/plain').ok).toBe(true)
+    // Un ZIP declarat PDF, un PDF declarat Word, un binar declarat CSV: refuzate.
+    expect(checkUpload(ZIP, 'application/pdf').ok).toBe(false)
+    expect(checkUpload(PDF, DOCX).ok).toBe(false)
+    expect(checkUpload(Uint8Array.from([0x61, 0, 0x62]), 'text/csv').ok).toBe(false)
+  })
+
+  it('în public intră doar poze', () => {
+    const pdf = checkUpload(PDF, 'application/pdf', 'public')
+    expect(pdf.ok).toBe(false)
+    if (!pdf.ok) expect(pdf.error.fields?.file).toBe('Aici se pot pune doar poze: JPG, PNG, WEBP, HEIC, GIF sau AVIF.')
+    expect(checkUpload(CSV, 'text/csv', 'public').ok).toBe(false)
+    expect(checkUpload(PNG, 'image/png', 'public').ok).toBe(true)
+    expect(checkUpload(GIF, 'image/gif', 'public').ok).toBe(true)
   })
 
   it('refuză peste 10 MB și fișierele goale', () => {
