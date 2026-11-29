@@ -3,6 +3,7 @@ import type { CollectionAfterReadHook, CollectionBeforeChangeHook, CollectionCon
 import { customerMergeEndpoint } from '../endpoints/customerMerge'
 import { emailKey, phoneKey } from '../lib/customers'
 import type { Customer } from '../payload-types'
+import { moduleAccess } from '@/access'
 
 /**
  * Normalizează telefoanele și emailurile (cheile după care recunoaștem clientul), scoate dublurile,
@@ -68,6 +69,7 @@ const addRequestStats: CollectionAfterReadHook<Customer> = async ({ doc, req, co
 
 export const Customers: CollectionConfig = {
   slug: 'customers',
+  access: moduleAccess('clienti'),
   labels: { singular: 'Client', plural: 'Clienți' },
   admin: {
     group: 'Vânzări',

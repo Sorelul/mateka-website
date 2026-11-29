@@ -1,6 +1,6 @@
 import type { GlobalConfig } from 'payload'
 
-import { anyone } from '@/access'
+import { allow, anyone, can, hiddenWithout } from '@/access'
 import { revalidateGlobalAfterChange } from '@/lib/revalidate'
 
 /**
@@ -10,9 +10,10 @@ import { revalidateGlobalAfterChange } from '@/lib/revalidate'
 export const SiteSettings: GlobalConfig = {
   slug: 'site-settings',
   label: 'Setări site',
-  admin: { group: 'Administrare' },
+  admin: { group: 'Administrare', hidden: hiddenWithout('setari') },
   access: {
     read: anyone,
+    update: allow('setari', 'update'),
   },
   hooks: {
     afterChange: [revalidateGlobalAfterChange],
@@ -100,7 +101,7 @@ export const SiteSettings: GlobalConfig = {
                   'Fiecare adresă primește un email la fiecare cerere nouă, cu poza atașată. Dacă lista e goală, folosim emailul de contact.',
               },
               // Adresele interne nu apar în API-ul public al setărilor.
-              access: { read: ({ req }) => Boolean(req.user) },
+              access: { read: ({ req }) => can(req.user, 'setari', 'read') },
               fields: [{ name: 'email', type: 'email', label: 'Email', required: true }],
             },
             {
@@ -108,7 +109,7 @@ export const SiteSettings: GlobalConfig = {
               type: 'checkbox',
               label: 'Trimite clientului o confirmare pe email (dacă și-a lăsat adresa)',
               defaultValue: true,
-              access: { read: ({ req }) => Boolean(req.user) },
+              access: { read: ({ req }) => can(req.user, 'setari', 'read') },
             },
           ],
         },

@@ -6,6 +6,7 @@ import {
   type Endpoint,
 } from 'payload'
 
+import { can } from '@/access'
 import type { Customer } from '@/payload-types'
 
 /**
@@ -29,6 +30,10 @@ export const customerMergeEndpoint: Endpoint = {
   method: 'post',
   handler: async (req) => {
     if (!req.user) return reply(401, 'Trebuie să fii logat în admin.')
+    // Unirea mută cererile și șterge clientul dublat.
+    if (!can(req.user, 'clienti', 'update') || !can(req.user, 'clienti', 'delete')) {
+      return reply(403, 'Unirea clienților cere „Modifică” și „Șterge” la clienți.')
+    }
     await addDataAndFileToRequest(req)
     const targetId = Number(req.routeParams?.id)
     const sourceId = Number((req.data as { sourceId?: unknown } | undefined)?.sourceId)

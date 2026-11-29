@@ -5,6 +5,8 @@ import { EntityType, groupNavItems } from '@payloadcms/ui/shared'
 import type { PayloadRequest, ServerProps } from 'payload'
 import { PREFERENCE_KEYS } from 'payload/shared'
 
+import { can } from '@/access'
+
 import { AdminNavLinks, type AdminNavGroup } from './AdminNavLinks'
 
 type Props = ServerProps & { req?: PayloadRequest }
@@ -30,7 +32,10 @@ export async function AdminNav({ payload, permissions, i18n, visibleEntities, us
   )
 
   const [newRequests, preferences] = await Promise.all([
-    payload.count({ collection: 'quote-requests', where: { status: { equals: 'new' } } }).then((result) => result.totalDocs),
+    // Numărul cererilor noi apare doar la cine vede cererile.
+    can(user, 'cereri', 'read')
+      ? payload.count({ collection: 'quote-requests', where: { status: { equals: 'new' } } }).then((result) => result.totalDocs)
+      : Promise.resolve(0),
     // Ce grupuri a strâns utilizatorul (Payload le ține în preferințele lui).
     user
       ? payload

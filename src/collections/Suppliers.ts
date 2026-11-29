@@ -1,6 +1,7 @@
 import type { CollectionConfig } from 'payload'
 
 import { slugField } from '@/fields/slug'
+import { moduleAccess } from '@/access'
 
 /**
  * Furnizorii de la care vin produsele (sursa pentru importuri).
@@ -9,6 +10,7 @@ import { slugField } from '@/fields/slug'
  */
 export const Suppliers: CollectionConfig = {
   slug: 'suppliers',
+  access: moduleAccess('furnizori'),
   labels: { singular: 'Furnizor', plural: 'Furnizori' },
   admin: {
     useAsTitle: 'name',

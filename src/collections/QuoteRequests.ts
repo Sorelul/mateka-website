@@ -3,17 +3,19 @@ import type { CollectionConfig } from 'payload'
 import { quoteOfferEndpoints } from '../endpoints/quoteOffer'
 import { computeQuoteRequest } from '../hooks/computeQuoteRequest'
 import { linkQuoteCustomer } from '../hooks/linkQuoteCustomer'
+import { moduleAccess } from '@/access'
 
 /** Câmpuri scrise doar de endpoint-ul care trimite oferta; formularul din admin nu le poate schimba. */
 const writtenBySendOffer = { update: () => false }
 
 /**
- * Cererile de ofertă. Se creează doar din server action (Local API), nu prin REST:
- * accesul implicit Payload cere utilizator logat pentru orice operație.
+ * Cererile de ofertă. Vizitatorii le trimit din formularul de pe site (server action, API local);
+ * prin REST și în admin lucrează doar cine are drepturi pe modulul „Cereri de ofertă”.
  * Oferta se pregătește în admin (preț pe fiecare rând) și se trimite din panoul „Ofertă”.
  */
 export const QuoteRequests: CollectionConfig = {
   slug: 'quote-requests',
+  access: moduleAccess('cereri'),
   labels: { singular: 'Cerere de ofertă', plural: 'Cereri de ofertă' },
   admin: {
     useAsTitle: 'name',

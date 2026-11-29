@@ -1,5 +1,6 @@
 import type { UIFieldServerProps } from 'payload'
 
+import { can } from '@/access'
 import { countLabel } from '@/lib/lumber'
 import { formatPrice } from '@/lib/product-labels'
 
@@ -10,6 +11,8 @@ export async function CustomerSummary({ id, payload, req }: UIFieldServerProps) 
   if (!id) {
     return <p className="mateka-summary__muted">Rezumatul apare după ce salvezi clientul.</p>
   }
+  // Rezumatul e făcut din cereri (sume, oferte), deci îl vede doar cine vede cererile.
+  if (!can(req.user, 'cereri', 'read')) return null
 
   const { docs } = await payload.find({
     collection: 'quote-requests',

@@ -1,6 +1,7 @@
 import type { UIFieldServerProps } from 'payload'
 import { formatAdminURL } from 'payload/shared'
 
+import { can } from '@/access'
 import { requestOrdinal } from '@/lib/customers'
 
 const dateFormatter = new Intl.DateTimeFormat('ro-RO', { dateStyle: 'long', timeZone: 'Europe/Bucharest' })
@@ -10,6 +11,8 @@ const dateFormatter = new Intl.DateTimeFormat('ro-RO', { dateStyle: 'long', time
  * pagina clientului. Se calculează la deschidere, din cererile clientului.
  */
 export async function RequestCustomer({ data, payload, req }: UIFieldServerProps) {
+  // Fișa clientului (cu link spre pagina lui) o vede doar cine are acces la clienți.
+  if (!can(req.user, 'clienti', 'read')) return null
   const customerRef = data?.customer as number | { id: number } | null | undefined
   const customerId = customerRef && typeof customerRef === 'object' ? customerRef.id : customerRef
   if (!customerId) {

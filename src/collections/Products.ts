@@ -2,7 +2,7 @@ import type { CollectionConfig } from 'payload'
 
 import { lexicalEditor } from '@payloadcms/richtext-lexical'
 
-import { publishedOrAuthenticated } from '@/access'
+import { allow, hiddenWithout, publishedOrStaff } from '@/access'
 import { productDescriptionFeatures } from '@/fields/richText'
 import { slugField } from '@/fields/slug'
 import { LUMBER_TYPES } from '@/lib/lumber'
@@ -24,10 +24,15 @@ export const Products: CollectionConfig = {
     useAsTitle: 'title',
     defaultColumns: ['title', 'category', 'kind', 'saleMode', 'availability', '_status'],
     group: 'Catalog',
+    hidden: hiddenWithout('produse'),
     listSearchableFields: ['title', 'sku', 'supplierSku'],
   },
   access: {
-    read: publishedOrAuthenticated,
+    read: publishedOrStaff('produse'),
+    readVersions: allow('produse', 'read'),
+    create: allow('produse', 'create'),
+    update: allow('produse', 'update'),
+    delete: allow('produse', 'delete'),
   },
   versions: {
     drafts: true,

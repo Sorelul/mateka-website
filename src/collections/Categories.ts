@@ -1,6 +1,6 @@
 import type { CollectionConfig } from 'payload'
 
-import { anyone } from '@/access'
+import { allow, anyone, hiddenWithout } from '@/access'
 import { slugField } from '@/fields/slug'
 import { revalidateAfterChange, revalidateAfterDelete } from '@/lib/revalidate'
 
@@ -11,9 +11,13 @@ export const Categories: CollectionConfig = {
     useAsTitle: 'title',
     defaultColumns: ['title', 'parent', 'order'],
     group: 'Catalog',
+    hidden: hiddenWithout('categorii'),
   },
   access: {
     read: anyone,
+    create: allow('categorii', 'create'),
+    update: allow('categorii', 'update'),
+    delete: allow('categorii', 'delete'),
   },
   defaultSort: 'order',
   hooks: {

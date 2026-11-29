@@ -1,8 +1,9 @@
 'use client'
 
-import { Button, toast, useConfig, useDocumentInfo, useFormModified } from '@payloadcms/ui'
+import { Button, toast, useAuth, useConfig, useDocumentInfo, useFormModified } from '@payloadcms/ui'
 import { useEffect, useState, type CSSProperties } from 'react'
 
+import { can, type StaffUser } from '@/access/permissions'
 import { formatPrice } from '@/lib/product-labels'
 import type { OfferPreview } from '@/lib/quote-offer'
 
@@ -71,6 +72,9 @@ const takeFlash = (): string | null => {
 
 export const QuoteOfferPanel = () => {
   const { id, lastUpdateTime } = useDocumentInfo()
+  const { user } = useAuth()
+  // Trimiterea schimbă cererea, deci cere „Modifică”; previzualizarea o vede oricine vede cererea.
+  const canSend = can(user as StaffUser | null, 'cereri', 'update')
   const isModified = useFormModified()
   const { config } = useConfig()
   const endpoint = id ? `${config.serverURL}${config.routes.api}/quote-requests/${id}/offer` : null
@@ -166,7 +170,7 @@ export const QuoteOfferPanel = () => {
   }
 
   const problems = preview?.problems ?? []
-  const isReady = Boolean(preview) && !isModified && !isBusy && problems.length === 0
+  const isReady = canSend && Boolean(preview) && !isModified && !isBusy && problems.length === 0
 
   return (
     <div style={styles.box}>
@@ -203,6 +207,7 @@ export const QuoteOfferPanel = () => {
               </ul>
             </div>
           )}
+          {!canSend && <p style={styles.muted}>Poți vedea oferta, dar n-o poți trimite: îți trebuie „Modifică” la cereri.</p>}
           {preview.emailMode === 'simulated' && (
             <p style={styles.muted}>Local, fără cheie Resend: emailul nu pleacă, doar se scrie în consolă.</p>
           )}

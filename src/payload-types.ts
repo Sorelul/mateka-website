@@ -281,6 +281,65 @@ export interface Customer {
 export interface User {
   id: number;
   name?: string | null;
+  /**
+   * Debifează când cineva pleacă din firmă: nu mai poate intra, dar notele și istoricul lui rămân.
+   */
+  active?: boolean | null;
+  /**
+   * Vede și schimbă tot, inclusiv conturile celorlalți. Bifele de pe module nu mai contează.
+   */
+  isAdmin?: boolean | null;
+  /**
+   * Fără „Vede”, modulul nu apare deloc în meniu.
+   */
+  permissions?: {
+    /**
+     * Cu pozele și fișierele trimise de clienți. „Modifică” înseamnă și trimiterea ofertei.
+     */
+    cereri?: {
+      read?: boolean | null;
+      create?: boolean | null;
+      update?: boolean | null;
+      delete?: boolean | null;
+    };
+    /**
+     * Cu notele și fișierele lor. Unirea a doi clienți dublați cere „Modifică” și „Șterge”.
+     */
+    clienti?: {
+      read?: boolean | null;
+      create?: boolean | null;
+      update?: boolean | null;
+      delete?: boolean | null;
+    };
+    /**
+     * Cu pozele lor.
+     */
+    produse?: {
+      read?: boolean | null;
+      create?: boolean | null;
+      update?: boolean | null;
+      delete?: boolean | null;
+    };
+    categorii?: {
+      read?: boolean | null;
+      create?: boolean | null;
+      update?: boolean | null;
+      delete?: boolean | null;
+    };
+    furnizori?: {
+      read?: boolean | null;
+      create?: boolean | null;
+      update?: boolean | null;
+      delete?: boolean | null;
+    };
+    /**
+     * Telefoane, program, adresa, cine primește cererile pe email.
+     */
+    setari?: {
+      read?: boolean | null;
+      update?: boolean | null;
+    };
+  };
   updatedAt: string;
   createdAt: string;
   email: string;
@@ -879,6 +938,58 @@ export interface MediaSelect<T extends boolean = true> {
  */
 export interface UsersSelect<T extends boolean = true> {
   name?: T;
+  active?: T;
+  isAdmin?: T;
+  permissions?:
+    | T
+    | {
+        cereri?:
+          | T
+          | {
+              read?: T;
+              create?: T;
+              update?: T;
+              delete?: T;
+            };
+        clienti?:
+          | T
+          | {
+              read?: T;
+              create?: T;
+              update?: T;
+              delete?: T;
+            };
+        produse?:
+          | T
+          | {
+              read?: T;
+              create?: T;
+              update?: T;
+              delete?: T;
+            };
+        categorii?:
+          | T
+          | {
+              read?: T;
+              create?: T;
+              update?: T;
+              delete?: T;
+            };
+        furnizori?:
+          | T
+          | {
+              read?: T;
+              create?: T;
+              update?: T;
+              delete?: T;
+            };
+        setari?:
+          | T
+          | {
+              read?: T;
+              update?: T;
+            };
+      };
   updatedAt?: T;
   createdAt?: T;
   email?: T;

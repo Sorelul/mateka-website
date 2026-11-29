@@ -1,7 +1,9 @@
 'use client'
 
-import { Button, toast, useConfig, useDocumentInfo, useFormFields, useFormModified } from '@payloadcms/ui'
+import { Button, toast, useAuth, useConfig, useDocumentInfo, useFormFields, useFormModified } from '@payloadcms/ui'
 import { useEffect, useState } from 'react'
+
+import { can, type StaffUser } from '@/access/permissions'
 
 /**
  * „Client dublat?” în dreapta paginii unui client: arată clienții cu același nume și permite căutarea
@@ -32,6 +34,9 @@ const describe = (candidate: Candidate) =>
 
 export function CustomerMergePanel() {
   const { id } = useDocumentInfo()
+  const { user } = useAuth()
+  // Unirea mută cererile și șterge clientul dublat (vezi endpoint-ul).
+  const canMerge = can(user as StaffUser | null, 'clienti', 'update') && can(user as StaffUser | null, 'clienti', 'delete')
   const name = useFormFields(([fields]) => fields.name?.value as string | undefined)
   const isModified = useFormModified()
   const { config } = useConfig()
@@ -80,7 +85,7 @@ export function CustomerMergePanel() {
     }
   }, [api, id, query])
 
-  if (!id) return null
+  if (!id || !canMerge) return null
 
   const merge = async (candidate: Candidate) => {
     const confirmed = window.confirm(

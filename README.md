@@ -31,7 +31,7 @@ Importul citește API-ul public al site-ului vechi. Se poate rula din nou: produ
 | `/oferta` | Cererea de ofertă: cherestea pe dimensiuni + produse adăugate din catalog + poză cu lista |
 | `/contact`, `/sitemap.xml`, `/robots.txt` | |
 
-La prima intrare în `/admin` îți creezi contul de administrator.
+La prima intrare în `/admin` îți creezi contul. Primul cont e administrator; pe ceilalți îi adaugi tu (vezi „Utilizatori și drepturi”).
 
 ## Ce e unde
 
@@ -53,6 +53,7 @@ La prima intrare în `/admin` îți creezi contul de administrator.
 | `src/lib/structured-data.ts` | Datele structurate pentru Google (firma, breadcrumbs, produsele cu preț) |
 | `src/components/admin/` | Adminul: navigarea cu iconițe, cifrele de pe panou, logo-ul, panoul de ofertă, rezumatele clientului |
 | `src/collections/Customers.ts`, `src/lib/customers.ts`, `src/hooks/linkQuoteCustomer.ts` | Clienții și recunoașterea lor din cereri |
+| `src/access/permissions.ts`, `src/access/index.ts`, `src/collections/Users.ts` | Cine ce poate face în admin: modulele, verificarea `can()` și legătura cu Payload |
 | `src/seed/` | Datele preluate de pe site-ul vechi |
 
 ## Emailuri
@@ -125,7 +126,31 @@ npm run customers:link
 - se adaugă o notă despre unire;
 - dublura se șterge.
 
-Urmează, separat: roluri pentru utilizatori și cât timp se păstrează datele (întrebare pentru proprietar). Un client șters se recreează la următoarea salvare a unei cereri a lui, dacă cererea mai există.
+Urmează, separat: cât timp se păstrează datele (întrebare pentru proprietar). Un client șters se recreează la următoarea salvare a unei cereri a lui, dacă cererea mai există.
+
+## Utilizatori și drepturi
+
+Conturile se fac din *Administrare → Utilizatori*, doar de un administrator. Pe fiecare cont bifezi, pe fiecare modul, ce poate face omul: **Vede**, **Adaugă**, **Modifică**, **Șterge**.
+
+| Modul | Ce cuprinde |
+|---|---|
+| Cereri de ofertă | Cererile și fișierele trimise de clienți. „Modifică” înseamnă și trimiterea ofertei. |
+| Clienți | Clienții, notele și fișierele lor. Unirea a doi clienți dublați cere „Modifică” și „Șterge”. |
+| Produse | Produsele și pozele lor |
+| Categorii și mărci | |
+| Furnizori | |
+| Setări site | Doar „Vede” și „Modifică”: telefoane, program, adresa, cine primește cererile pe email |
+
+- **Fără „Vede”, modulul nu există pentru om:** nu apare în meniu, iar adresa lui dă 404. Cifrele de pe panou și numărul cererilor noi le vede doar cine vede cererile. Rezumatul clientului îl vede doar cine vede și cererile.
+- **Administrator** (bifa din dreapta): poate tot, inclusiv conturile celorlalți. Primul cont creat e administrator. Nu poți scoate, dezactiva sau șterge ultimul administrator activ și nici nu-ți poți șterge propriul cont.
+- **Cont activ:** debifează-l când cineva pleacă. Nu mai poate intra, nici cu o sesiune deja deschisă, dar notele scrise de el rămân cu numele lui.
+- **Fiecare își schimbă singur** numele, emailul și parola, din „Contul meu”. Drepturile și le vede, dar nu și le poate schimba.
+- **Schimbările de drepturi se aplică imediat,** fără delogare.
+- **Site-ul public nu e afectat:** pozele produselor rămân publice, iar cererile de pe site se salvează ca înainte.
+
+Logica stă în `src/access/permissions.ts`, fără nimic legat de Payload, ca să rămână la fel și cu alt backend. Un modul nou (stoc, flotă) înseamnă o intrare în `MODULES`, regulile pe colecția lui și o migrare.
+
+Limite de știut: cine vede cererile dar nu și clienții vede la cerere doar numărul clientului, nu fișa lui. La fel, cine lucrează la produse fără „Vede” la furnizori vede furnizorul produsului doar ca număr.
 
 ## Pagini de eroare și iconițe
 
@@ -205,7 +230,7 @@ După fiecare schimbare de schemă (câmp nou, colecție nouă), înainte de dep
 npm run payload migrate:create nume-scurt
 ```
 
-Prima migrare, `20261128_230729_initial`, creează tot. Câteva reguli:
+Prima migrare, `20261128_230729_initial`, creează tot. A doua, `20261129_092425_user_roles`, adaugă drepturile și îi face administratori pe utilizatorii care există deja. Câteva reguli:
 
 - **Pe baza locală nu rula `migrate`:** ea e făcută prin push, iar comanda ar încerca să creeze din nou tabelele.
 - **Build și pornire de producție pe calculatorul tău:** folosește `npm run build:local` și `npm run start:local`. Ele sar migrările (`SKIP_PROD_MIGRATIONS=1`). Un `npm run build` simplu ar încerca să ruleze migrările pe baza locală, iar Payload s-ar opri cu întrebarea „data loss will occur, proceed?”. Răspunsul e mereu **nu**. `npm run build` și `npm start` sunt pentru server.

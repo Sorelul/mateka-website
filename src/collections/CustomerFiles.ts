@@ -1,16 +1,22 @@
 import path from 'path'
 import { fileURLToPath } from 'url'
 import type { CollectionConfig } from 'payload'
+import { allow } from '@/access'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
 
 /**
  * Fișierele de pe pagina unui client: contracte, facturi, poze, schițe. Private, ca atașamentele
- * cererilor: le văd doar utilizatorii logați (accesul implicit Payload), iar fișierele stau în
- * afara folderului public. Le urcă doar colegii din admin, deci lista de tipuri e mai largă.
+ * cererilor: le vede doar cine are „Vede” la clienți, iar fișierele stau în afara folderului public. Le urcă doar colegii din admin, deci lista de tipuri e mai largă.
  */
 export const CustomerFiles: CollectionConfig = {
   slug: 'customer-files',
+  access: {
+    read: allow('clienti', 'read'),
+    create: allow('clienti', 'create', 'update'),
+    update: allow('clienti', 'update'),
+    delete: allow('clienti', 'delete'),
+  },
   labels: { singular: 'Fișier client', plural: 'Fișiere clienți' },
   admin: {
     group: 'Vânzări',

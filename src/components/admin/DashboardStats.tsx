@@ -2,11 +2,15 @@ import type { ServerProps } from 'payload'
 import { formatAdminURL } from 'payload/shared'
 import type { Where } from 'payload'
 
+import { can } from '@/access'
+
 /**
  * Sus pe panoul adminului: unde e nevoie de cineva acum (cereri noi, în lucru) și cum merge luna.
  * Fiecare cifră duce la lista filtrată.
  */
-export async function DashboardStats({ payload }: ServerProps) {
+export async function DashboardStats({ payload, user }: ServerProps) {
+  // Cifrele sunt despre cereri: cine nu le vede nu primește nici numerele.
+  if (!can(user, 'cereri', 'read')) return null
   const adminRoute = payload.config.routes.admin
   const monthStart = new Date()
   monthStart.setDate(1)

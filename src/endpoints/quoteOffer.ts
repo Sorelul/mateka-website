@@ -1,5 +1,6 @@
 import { addDataAndFileToRequest, type Endpoint, type PayloadRequest } from 'payload'
 
+import { can } from '@/access'
 import { buildOffer, offerProblems, whatsappLinks, type OfferPreview } from '@/lib/quote-offer'
 import type { QuoteRequest, SiteSetting } from '@/payload-types'
 
@@ -8,7 +9,7 @@ import type { QuoteRequest, SiteSetting } from '@/payload-types'
  * - GET  /api/quote-requests/:id/offer  → previzualizarea (fără efecte);
  * - POST /api/quote-requests/:id/offer  → trimite pe email sau notează trimiterea pe WhatsApp,
  *   apoi trece cererea pe „Ofertă trimisă”.
- * Endpoint-urile custom nu verifică singure autentificarea: o facem noi.
+ * Endpoint-urile custom nu verifică singure drepturile: o facem noi (vezi „Cereri de ofertă” la utilizator).
  */
 
 /** Două trimiteri pe email la mai puțin de atât una de alta cer confirmare (dublu-click, pagină veche). */
@@ -67,6 +68,7 @@ const getOffer: Endpoint = {
   method: 'get',
   handler: async (req) => {
     if (!req.user) return reply(401, { message: 'Trebuie să fii logat în admin.' })
+    if (!can(req.user, 'cereri', 'read')) return reply(403, { message: 'Nu ai acces la cererile de ofertă.' })
     const context = await loadContext(req)
     if (!context) return reply(404, { message: 'Cererea nu există.' })
     return Response.json(previewOf(context))
@@ -78,6 +80,7 @@ const sendOffer: Endpoint = {
   method: 'post',
   handler: async (req) => {
     if (!req.user) return reply(401, { message: 'Trebuie să fii logat în admin.' })
+    if (!can(req.user, 'cereri', 'update')) return reply(403, { message: 'Nu ai voie să trimiți oferte (cere „Modifică” la cereri).' })
     await addDataAndFileToRequest(req)
     const body = (req.data ?? {}) as { channel?: unknown; updatedAt?: unknown; confirmResend?: unknown }
     const channel: Channel | null = body.channel === 'email' || body.channel === 'whatsapp' ? body.channel : null
