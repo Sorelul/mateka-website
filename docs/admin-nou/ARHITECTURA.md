@@ -29,17 +29,23 @@ docs/           documentație (asta, deploy pe Plesk)
 |---|---|---|
 | Aplicațiile | Next.js 16, React 19, TypeScript strict | Același lucru ca site-ul; rulează pe Plesk cu extensia Node.js |
 | Baza de date | Postgres 17, Drizzle ORM 0.45, drizzle-kit 0.31, driverul `pg` 8 | Schemă scrisă în TS, migrări SQL care se pot citi |
-| Login | Better Auth 1.7, adaptorul Drizzle, email + parolă | Sesiuni în baza noastră; fără înregistrare publică |
+| Login | Better Auth 1.7 (fixat la 1.7.27), adaptorul Drizzle, email + parolă | Sesiuni în baza noastră; fără înregistrare publică; limita de încercări tot în bază |
 | Interfața adminului | shadcn/ui (Tailwind 4), lucide, TanStack Table **v9**, react-hook-form, zod 4 | Componente pe care le putem schimba oricât. Atenție: shadcn folosește acum TanStack Table v9 (`useTable`, `tableFeatures`); exemplele vechi v8 (`useReactTable`) nu merg |
 | Descrierile de produs | Tiptap 3, cu: îngroșat, cursiv, titlu (h3), listă, link, tabel | Exact ce folosesc azi cele 113 descrieri; HTML curățat la salvare |
 | Emailuri | SDK-ul Resend | Fără Payload la mijloc |
 
 ## Reguli de cod
 
-- **Drepturile se verifică în servicii, nu doar în interfață.** Fiecare acțiune trece printr-un serviciu din `@mateka/core` cu forma `(ctx, input)`, unde `ctx = { db, actor, now }`. Serviciul cheamă `requirePermission(ctx, modul, acțiune)` înainte de orice. Server actions și rutele din admin sunt doar învelișuri subțiri peste servicii.
+- **Drepturile se verifică în servicii, nu doar în interfață.** Fiecare acțiune trece printr-un serviciu din `@mateka/core` cu forma `(ctx, input)`, unde `ctx = { db, actor, now }`. Serviciul cheamă `requirePermission(ctx, modul, acțiune)` înainte de orice: întoarce colegul sau eroarea `forbidden` (`const allowed = requirePermission(…); if (!allowed.ok) return allowed`). Server actions și rutele din admin sunt doar învelișuri subțiri peste servicii: `serviceContext()` (din `apps/admin/src/lib/session.ts`) recitește colegul din bază la fiecare cerere. Modelul de urmat e modulul Furnizori (`@mateka/core/services/suppliers`, `apps/admin/src/app/(admin)/furnizori`).
+- **Ce merge și în browser** stă separat de ce e doar pe server: `@mateka/core/permissions`, `/format`, `/search`, `/forms/<modul>` (schema zod și etichetele formularului) nu importă nimic de pe server; `/services/*`, `/storage`, `/outbox`, `/email`, `/users`, `/audit` sunt doar pentru server.
 - **Rezultatul unui serviciu:** `{ ok: true, data }` sau `{ ok: false, error: { code, message, fields? } }`, cu `code` din `forbidden | not_found | invalid | conflict`. `message` e în română, pentru om, și spune ce e de făcut.
-- **Drepturile:** `can(user, modul, acțiune)` din `@mateka/core/permissions` (mutat din `apps/site/src/access/permissions.ts`). Modulele: `cereri, clienti, produse, categorii, furnizori, setari`, plus `echipa` doar pentru administrator. Un modul nou (stoc, flotă) = o intrare în listă.
-- **Istoric:** orice schimbare făcută de un om (preț, ofertă trimisă, unire de clienți, drepturi) scrie un rând în `audit_log`, în aceeași tranzacție.
+- **Drepturile:** `can(user, modul, acțiune)` din `@mateka/core/permissions` (mutat din `apps/site/src/access/permissions.ts`). Modulele: `cereri, clienti, produse, categorii, furnizori, setari`, plus `echipa` doar pentru administrator. Presetările de rol (Vânzări, Depozit și catalog, Doar se uită, Administrator, Altfel) sunt definite o singură dată, tot acolo (`permissionsForRole`). Un modul nou (stoc, flotă) = o intrare în listă, plus o intrare în `apps/admin/src/lib/modules.ts` (meniul și pagina „În lucru”).
+- **Istoric:** orice schimbare făcută de un om (preț, ofertă trimisă, unire de clienți, drepturi) scrie un rând în `audit_log`, în aceeași tranzacție. La ștergere, `changes` păstrează ce date avea lucrul șters și ce era legat de el (de exemplu id-urile produselor rămase fără furnizor).
+- **Tranzacții:** în `db.transaction(async (tx) => …)`, un eșec (`notFound`, `conflict`…) se întoarce doar **înainte de prima scriere**. După o scriere, orice problemă se **aruncă** (`throw`), ca Postgres să anuleze tot; un `return` după o scriere ar salva jumătate de schimbare.
+- **Id-uri și versiuni** din adrese și formulare trec prin `idSchema` / `parseId` din `@mateka/core/services/context` (întreg între 1 și 2.147.483.647). Un id ciudat dă `not_found` sau `invalid`, nu eroare 500 din Postgres.
+- **Versiunea e obligatorie** la schimbare și la ștergere (`WHERE id = ? AND version = ?`): fără ea, `invalid`; alta decât cea din bază, `conflict`.
+- **Unicitatea o ține baza** (index unic, de exemplu `suppliers.name_key`), nu doar serviciul: verificarea din serviciu dă un mesaj frumos, iar eroarea Postgres 23505 pe acel index se traduce în `conflict` cu mesaj pe câmp. Pe alte indexuri unice generate automat (slug), serviciul reîncearcă.
+- **Listele nu se taie pe tăcute:** serviciul întoarce `{ items, total, limit }`, iar ecranul spune „se văd primii N” când `total` e mai mare.
 - **Bani:** în baza de date, întregi în bani (`..._bani`), cu TVA. Dimensiuni și volume: `numeric` citit ca număr (cm, m, m³). Formatarea („1.450,00 lei”, „0,600 m³”) doar în `@mateka/core/format`.
 - **Căutare fără diacritice:** coloane `search_text` scrise cu `normalizeSearch` (ș/ş, ț/ţ, ă, â, î), plus telefoane doar cu cifre. Nu ne bazăm pe extensii Postgres (`unaccent`, `pg_trgm`).
 - **Textul din interfață:** română, cuvinte din depozit. Pe ecran nu apar „status”, „slug”, „draft”, „ID”. Un buton dezactivat spune de ce.
@@ -50,12 +56,16 @@ docs/           documentație (asta, deploy pe Plesk)
 
 - Un singur folder de stocare, în afara aplicațiilor: `STORAGE_DIR` (pe server, de exemplu `/var/www/vhosts/matekaprodistribution.ro/storage`). Ambele aplicații îl citesc printr-un singur helper din `@mateka/core/storage`.
 - `public/` (pozele produselor) le servește site-ul, printr-o rută proprie.
-- `private/` (poze și fișiere de la clienți, contracte) le servește doar adminul, după verificarea drepturilor, cu `Content-Disposition` și `X-Content-Type-Options: nosniff`.
-- Nume de fișiere aleatorii; tipurile permise și limita de 10 MB rămân cele de acum (`apps/site/src/lib/attachments.ts`).
+- `private/` (poze și fișiere de la clienți, contracte) le servește doar adminul, după verificarea drepturilor, cu headerele din `fileResponseHeaders` (`Content-Disposition`, `Content-Security-Policy: sandbox`, `X-Content-Type-Options: nosniff`).
+- Nume de fișiere aleatorii; tipurile permise și limita de 10 MB rămân cele de acum (`apps/site/src/lib/attachments.ts`). Fișierele se scriu cu drepturi `640`.
+- **Pentru cine face încărcarea și servirea fișierelor** (cereri, clienți, catalog):
+  - limita de mărime se pune **înainte** ca cererea să fie citită în memorie: `client_max_body_size` în nginx (Plesk, „Additional nginx directives”), `experimental.serverActions.bodySizeLimit` în `next.config.ts` pentru server actions, iar într-o rută proprie se verifică `Content-Length` și se oprește citirea peste 10 MB; `checkUpload` e ultima plasă, nu singura;
+  - un fișier se servește doar după `files.id`, niciodată după cale sau nume venite din browser, și doar după `requirePermission` pe lucrul de care e legat (cererea, clientul);
+  - fișierul se scrie pe disc înainte de tranzacție; dacă tranzacția cade, serviciul îl șterge (`deleteStoredFile`), ca pe disc să nu rămână fișiere fără rând în `files`.
 
 ## Site-ul după o modificare în admin
 
-Adminul cheamă `POST /api/revalidate` pe site, cu un secret HMAC, pe adresa internă. Dacă apelul eșuează, salvarea nu eșuează: se scrie în log și se încearcă din nou. Paginile site-ului rămân oricum cu `revalidate = 3600`, ca plasă de siguranță.
+Adminul cheamă `POST /api/revalidate` pe site, cu un secret HMAC, pe adresa internă: `revalidateSite()` din `@mateka/core/outbox`, după ce tranzacția s-a salvat. Corpul e `{ "paths": [...], "tags": [...] }`, cu headerele `x-mateka-timestamp` și `x-mateka-signature: sha256=<HMAC-SHA256(REVALIDATE_SECRET, "<timestamp>.<corp>")>`; site-ul verifică cu `verifyRevalidateSignature` și refuză cererile mai vechi de 5 minute. Dacă apelul eșuează, salvarea nu eșuează: se scrie în log și în coada `outbox`, de unde se încearcă din nou. Paginile site-ului rămân oricum cu `revalidate = 3600`, ca plasă de siguranță.
 
 ## Pe server (Plesk, extensia Node.js)
 
@@ -64,7 +74,8 @@ Pașii exacți sunt în `docs/deploy-plesk.md`. Pe scurt:
 - Repo-ul se aduce cu Git-ul din Plesk într-un folder din afara `httpdocs`. Build-ul se face pe server, din acțiunile de după deploy: `npm ci` (de la rădăcină), apoi `npm run db:migrate`, apoi build-ul celor două aplicații, apoi repornirea lor.
 - Fiecare domeniu are aplicația lui în extensia Node.js: rădăcina `apps/site` sau `apps/admin`, fișierul de pornire `server.cjs` (un server Next mic, pe care îl pornește Passenger).
 - Site-ul și subdomeniul `admin.` stau în același abonament Plesk, ca să aibă același utilizator de sistem și să vadă același `STORAGE_DIR`.
-- Cookie-urile de login sunt doar pe `admin.` (fără `Domain=.matekaprodistribution.ro`).
+- Cookie-urile de login sunt doar pe `admin.` (fără `Domain=.matekaprodistribution.ro`), `Secure` când `BETTER_AUTH_URL` e https.
+- Primul administrator se face din SSH, cu `npm run admin:create -- --email … --name …` (scrie linkul de setare a parolei).
 
 ## Etape
 
@@ -79,10 +90,18 @@ Pașii exacți sunt în `docs/deploy-plesk.md`. Pe scurt:
    - F. Copierea datelor din baza Payload și conversia descrierilor în HTML
 3. **Verificare și trecere:** la cherestea 22 de produse, „pavele” găsește 41, „bca” 5, toate cele 191 de adrese vechi răspund 200, regulile de drepturi trec testele. Apoi scoatem Payload.
 
+## Echipa (lane D): reguli pentru serviciul de conturi
+
+- Fiecare acțiune începe cu `requireAdmin(ctx)` și scrie un rând în `audit_log` (`entity: 'user'`), în aceeași tranzacție.
+- Refuză (`conflict`, cu mesaj clar) să oprească, să scoată din administratori sau să șteargă **ultimul administrator activ**, și orice astfel de acțiune a unui administrator **asupra propriului cont**. Verificarea se face în tranzacție, cu rândurile blocate (`FOR UPDATE`), ca doi administratori să nu se scoată unul pe altul în aceeași clipă.
+- Oprirea unui cont trece prin `deactivateUser` din `@mateka/core/users`: `active = false`, sesiunile șterse și linkurile de parolă nefolosite anulate, toate odată.
+- Rolul și bifele se scriu cu `permissionsForRole` (rolul „admin” ține `isAdmin = true`, celelalte `false`). Câmpurile `isAdmin`, `active`, `role`, `permissions` nu se declară niciodată în `additionalFields` din Better Auth (le-ar putea trimite omul singur).
+- Linkul „Trimite-i link să-și pună parola” se face cu `createPasswordLink` (`apps/admin/src/lib/auth.ts`); fără Resend, pe server emailul nu pleacă, deci linkul se arată administratorului pe ecran.
+
 ## Reguli pentru lucrători
 
 - Fiecare lucrează doar în folderele primite. Ce e în afara lor se cere coordonatorului.
 - Migrările și `package-lock.json` le schimbă doar cel care deține fundația; ceilalți cer.
 - Nimeni nu face commit sau push; le face coordonatorul, când cere proprietarul.
 - Pe baza locală Payload (`mateka`) nu se răspunde niciodată „da” la întrebarea „data loss will occur, proceed?”. Build-urile locale ale site-ului merg cu `SKIP_PROD_MIGRATIONS=1`.
-- Testele care ating baza folosesc o bază de test separată, creată și ștearsă de test.
+- Testele care ating baza folosesc o bază de test separată, creată și ștearsă de test (`mateka_test_…`, vezi `packages/core/test/global-setup.ts`). Toate testele adminului nou: `npm run test:admin`.

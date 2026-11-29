@@ -15,7 +15,12 @@
     "test": "npm run test -w @mateka/site",
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
-    "db:migrate": "node -e \"console.log('nu există încă migrări pentru baza nouă')\""
+    "db:migrate": "npm run migrate -w @mateka/db",
+    "db:generate": "npm run generate -w @mateka/db",
+    "db:studio": "npm run studio -w @mateka/db",
+    "admin:create": "npm run admin:create -w @mateka/admin --",
+    "test:admin": "npm run test -w @mateka/core && npm run test -w @mateka/admin",
+    "lint:admin": "npm run lint -w @mateka/admin"
   },
   "engines": {
     "node": "^22.23.5 || ^24.22.3 || >=26.13.1"

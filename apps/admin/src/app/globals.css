@@ -1,1 +1,112 @@
 @import 'tailwindcss';
+@import 'tw-animate-css';
+
+/*
+ * Culorile „Atelier” din ecranele aprobate: cerneală (meniul), hârtie (fundalul), portocaliu (butonul
+ * principal), carduri albe cu margine fină. Numele de mai jos sunt cele din shadcn/ui; `primary` e
+ * portocaliul, `accent` e fundalul discret la hover (ca în shadcn), nu portocaliul.
+ * Doar temă deschisă: adminul se folosește în depozit și la birou, nu are temă închisă.
+ */
+:root {
+  --radius: 0.625rem;
+
+  --ink: #1c1a17;
+  --ink-soft: #2b2824;
+  --paper: #f3f1ec;
+  --line: #e2ded6;
+  --line-strong: #d9d4cb;
+  --text-2: #3f3b35;
+
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: #ffffff;
+  --card-foreground: var(--ink);
+  --popover: #ffffff;
+  --popover-foreground: var(--ink);
+  --primary: #c2410c;
+  --primary-hover: #9a3412;
+  --primary-foreground: #ffffff;
+  --primary-soft: #fceadf;
+  --secondary: #ffffff;
+  --secondary-foreground: var(--ink);
+  --muted: var(--paper);
+  --muted-foreground: #5f5a52;
+  --accent: #ebe7df;
+  --accent-foreground: var(--ink);
+  --destructive: #b91c1c;
+  --destructive-soft: #fdecec;
+  --success: #166534;
+  --success-soft: #e0f2e6;
+  --border: var(--line);
+  --input: var(--line-strong);
+  --ring: #c2410c;
+
+  --sidebar: var(--ink);
+  --sidebar-foreground: #e9e5dd;
+  --sidebar-muted: #b8b2a7;
+  --sidebar-border: #3a3631;
+  --sidebar-active: var(--paper);
+  --sidebar-active-foreground: var(--ink);
+}
+
+@theme inline {
+  --font-sans: var(--font-barlow), system-ui, sans-serif;
+  --font-display: var(--font-barlow-condensed), var(--font-barlow), sans-serif;
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: 14px;
+
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-paper: var(--paper);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-text-2: var(--text-2);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-active: var(--sidebar-active);
+  --color-sidebar-active-foreground: var(--sidebar-active-foreground);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+    font-size: 16px;
+  }
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+}

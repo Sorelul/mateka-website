@@ -11,6 +11,7 @@ Ce scrie „de verificat pe server” n-a putut fi încercat de pe calculatorul 
 - Extensiile **Git** și **Node.js** în Plesk.
 - Node.js instalat din Plesk, cel puțin `22.23.5` pe ramura 22 sau `24.22.3` pe ramura 24 (cerința Payload). Versiunea exactă se vede cu `/opt/plesk/node/22/bin/node -v` (sau `/24/`). De verificat pe server.
 - Baza Postgres a site-ului (cea de acum, a Payload), cu `DATABASE_URL`-ul ei.
+- O a doua bază Postgres, goală, pentru adminul nou (local îi spunem `mateka_app`), cu utilizatorul ei. Din Plesk: **Databases** → **Add Database**. Nu se folosește baza Payload.
 - Utilizatorul de sistem al abonamentului are acces la shell (`/bin/bash`, nu „chrooted”), ca acțiunile de deploy să vadă `/opt/plesk/node`. De verificat pe server.
 
 ## 1. Subdomeniul `admin.`
@@ -25,7 +26,7 @@ Pe domeniul principal: **Git** → **Add Repository**.
 - **Deployment path:** un folder în afara `httpdocs`, de exemplu `mateka` (adică `/var/www/vhosts/<domeniu>/mateka`).
 - **Deployment mode:** manual la început; automat după ce proba merge.
 
-Fișierele care nu sunt în git (`node_modules`, build-urile, `apps/site/.env`, `apps/site/media`, `apps/site/uploads`) rămân pe loc la fiecare deploy. De verificat pe server, la primul deploy după ce ai încărcat o poză.
+Fișierele care nu sunt în git (`node_modules`, build-urile, `.env` de la rădăcină, `apps/site/.env`, `apps/site/media`, `apps/site/uploads`) rămân pe loc la fiecare deploy. De verificat pe server, la primul deploy după ce ai încărcat o poză.
 
 ## 3. Acțiunile de după deploy
 
@@ -43,9 +44,19 @@ touch apps/site/tmp/restart.txt apps/admin/tmp/restart.txt
 
 - Prima linie pune Node-ul din Plesk înaintea celui de sistem. Verifică numele folderului (`ls /opt/plesk/node/`) și folosește aceeași ramură (22 sau 24) ca în extensia Node.js.
 - `npm ci` rulează o singură dată, de la rădăcină, pentru toate aplicațiile. `--include=dev` e necesar: build-ul are nevoie de TypeScript și Tailwind.
-- `npm run db:migrate` e pentru baza nouă a adminului. Deocamdată doar scrie că nu există migrări.
+- `npm run db:migrate` aplică migrările bazei noi a adminului (`packages/db/migrations`, cu drizzle-kit). Rulează doar aici, explicit, niciodată la pornirea aplicației. Are nevoie de `DATABASE_URL`, din `.env`-ul de la rădăcină (mai jos).
 - `touch .../tmp/restart.txt` îi spune lui Passenger să repornească aplicația la următoarea cerere.
 - Comenzile ar trebui să ruleze din folderul de deploy (`mateka`). De verificat pe server: dacă `npm ci` nu găsește `package.json`, adaugă la început `cd /var/www/vhosts/<domeniu>/mateka`.
+
+### `.env` la rădăcină, pentru `npm run db:migrate` și admin
+
+Variabilele din extensia Node.js nu ajung în shell-ul acțiunilor de deploy (vezi mai jos), deci `npm run db:migrate` nu le vede. O singură dată, din File Manager sau SSH:
+
+- creează `mateka/.env` (la rădăcina copiei, lângă `package.json`), după modelul din `.env.example`, cu cel puțin `DATABASE_URL` (baza nouă). Poți pune acolo toate variabilele adminului: `next.config.ts` al adminului îl citește și el;
+- pune-i drepturi `600` (`chmod 600 mateka/.env`): îl citește doar utilizatorul abonamentului;
+- nu e în git, deci deploy-ul nu îl atinge.
+
+La pornire, valorile din extensie au prioritate față de cele din `.env`.
 
 ### Variabilele site-ului la build
 
@@ -88,7 +99,40 @@ Pe `admin.<domeniu>`:
 | Application root | `/mateka/apps/admin` |
 | Application startup file | `server.cjs` |
 
-Adminul nu are încă variabile. Când va avea (baza nouă, login), se pun tot aici.
+**Custom environment variables** (ce înseamnă fiecare scrie în `.env.example` de la rădăcină):
+
+| Variabilă | Valoare |
+|---|---|
+| `DATABASE_URL` | baza nouă (nu cea a Payload) |
+| `BETTER_AUTH_SECRET` | un șir aleator de cel puțin 32 de caractere, doar al adminului: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`. Lipsă sau mai scurt, adminul nu pornește |
+| `BETTER_AUTH_URL` | `https://admin.<domeniu>`, exact cum apare în browser. Pe https, cookie-urile de login sunt `Secure`; pe http adminul nu pornește |
+| `STORAGE_DIR` | `/var/www/vhosts/<domeniu>/storage` (cale absolută, în afara copiei repo-ului; folderul se creează o dată, cu proprietarul abonamentului) |
+| `RESEND_API_KEY`, `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME` | ca la site. **Fără cheie, pe server emailurile nu pleacă deloc**: în log apar doar destinatarul, subiectul și un avertisment, nu și linkul (logurile le pot citi și alții). Deci „Am uitat parola” și linkurile pentru colegi noi au nevoie de Resend; primul administrator își ia linkul din terminal, de la `npm run admin:create` |
+| `SITE_REVALIDATE_URL`, `REVALIDATE_SECRET` | adresa `/api/revalidate` a site-ului și secretul comun cu site-ul (când site-ul are ruta; până atunci, goale) |
+| `CLIENT_IP_HEADER` | headerul cu IP-ul vizitatorului, pentru limita de încercări la login. Recomandat: `x-real-ip` (vezi mai jos). Implicit `x-forwarded-for` |
+| `TRUSTED_PROXIES` | adresele proxy-urilor noastre, separate prin virgulă (pe lângă `127.0.0.1` și `::1`), de exemplu IP-ul serverului, dacă apare la sfârșitul lui `x-forwarded-for` |
+
+Limita de încercări la login se ține în bază (tabelul `rate_limits`), pentru că Passenger poate porni mai multe procese.
+
+### IP-ul vizitatorului (limita de încercări la login)
+
+Limita se ține pe IP: 10 intrări pe minut și 3 cereri „Am uitat parola” la 5 minute, de pe același IP. Adminul stă în spatele nginx (și Passenger), deci IP-ul vine dintr-un header pus de nginx. Dacă adminul nu-l găsește, pune toate încercările într-o singură găleată comună (oricine poate bloca login-ul tuturor) și scrie un avertisment în log.
+
+Cel mai sigur e un header pe care nginx îl scrie de la zero, ca vizitatorul să nu-l poată falsifica:
+
+1. Pe `admin.<domeniu>`: **Apache & nginx Settings** → **Additional nginx directives**:
+   ```nginx
+   proxy_set_header X-Real-IP $remote_addr;
+   ```
+   De verificat pe server: Plesk poate să-l pună deja; o linie în plus nu strică.
+2. În extensia Node.js: `CLIENT_IP_HEADER=x-real-ip`.
+
+Fără pașii de mai sus merge și `x-forwarded-for` (implicit): adminul ia ultima adresă din listă care nu e a unui proxy de-al nostru (`127.0.0.1`, `::1` și ce e în `TRUSTED_PROXIES`), deci ce scrie vizitatorul în fața listei nu contează.
+
+**Verificare după primul deploy** (și după orice schimbare la nginx):
+
+- intră o dată în admin, apoi caută în logul aplicației (Passenger, vezi „Dacă ceva nu merge”) textul `could not determine a client IP`. Dacă apare, IP-ul nu ajunge la admin: verifică pasul 1 și `CLIENT_IP_HEADER`;
+- în baza nouă, `SELECT key FROM rate_limits;` trebuie să arate IP-ul tău real (de exemplu `86.12.34.56|/sign-in/email`), nu `no-trusted-ip|…`. Dacă apare IP-ul serverului, pune-l în `TRUSTED_PROXIES`.
 
 Pentru ambele:
 
@@ -98,9 +142,21 @@ Pentru ambele:
 
 ## 5. Primul deploy
 
-1. Git → **Deploy now**. Urmărește logul până la capăt: `npm ci` și cele două build-uri trebuie să se termine fără `ERR!`.
+1. Git → **Deploy now**. Urmărește logul până la capăt: `npm ci`, migrările și cele două build-uri trebuie să se termine fără `ERR!`.
 2. În extensia Node.js, pe fiecare domeniu: **Restart App**.
-3. Deschide site-ul și `admin.<domeniu>`.
+3. Deschide site-ul și `admin.<domeniu>` (trebuie să apară pagina „Intră în cont”).
+
+### Primul administrator
+
+Adminul nu are înregistrare publică. Primul cont se face din SSH, din folderul de deploy:
+
+```bash
+cd /var/www/vhosts/<domeniu>/mateka
+export PATH=/opt/plesk/node/22/bin:$PATH
+npm run admin:create -- --email nume@exemplu.ro --name "Nume"
+```
+
+Comanda citește `mateka/.env` (are nevoie și de `BETTER_AUTH_URL` și `BETTER_AUTH_SECRET`, aceleași ca în extensie), face contul (activ, administrator, fără parolă) și scrie în terminal un link de unde omul își pune parola, bun 24 de ore și o singură dată. Cu `RESEND_API_KEY`, linkul pleacă și pe email. Ceilalți colegi se adaugă apoi din admin, la Echipa. Linkul nu se scrie niciodată în logul aplicației.
 
 La deploy-urile următoare repornirea se face singură (`tmp/restart.txt`).
 
@@ -118,7 +174,9 @@ Lista de verificat:
 - [ ] `https://staging.<domeniu>/` se deschide, iar `/catalog` și o pagină de produs merg.
 - [ ] `https://staging.<domeniu>/admin` arată login-ul Payload și te poți loga.
 - [ ] O poză încărcată din adminul Payload apare pe site. După încă un deploy, poza e tot acolo.
-- [ ] `https://admin-staging.<domeniu>/` arată „Adminul nou Mateka e în lucru.”, iar `/robots.txt` are `Disallow: /`.
+- [ ] `https://admin-staging.<domeniu>/` trimite la „Intră în cont”, iar `/robots.txt` are `Disallow: /`.
+- [ ] `npm run admin:create` dă un link; după ce pui parola, intri și vezi Acasă și Furnizori.
+- [ ] În logul aplicației nu apare `could not determine a client IP`, iar `rate_limits` are IP-ul tău real (vezi „IP-ul vizitatorului”).
 - [ ] Un al doilea deploy (fără nicio schimbare) repornește ambele aplicații și paginile merg în continuare.
 
 Dacă ceva nu merge, trimite:

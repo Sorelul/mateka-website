@@ -2,13 +2,14 @@
  * Conturile echipei și tabelele Better Auth (1.7.3 sau mai nou: fără coloana `issuer` din 1.7.0–1.7.2).
  * Cheile TS sunt exact numele câmpurilor Better Auth (adaptorul Drizzle caută după cheie, nu după
  * numele coloanei). Tabelele au nume la plural (`user` e cuvânt rezervat în Postgres), deci
- * adaptorul primește `schema: { user: users, session: sessions, account: accounts, verification: verifications }`.
+ * adaptorul primește `schema: { user: users, session: sessions, account: accounts, verification: verifications,
+ * rateLimit: rateLimits }`.
  * Id-urile sunt text, ca la Better Auth.
  *
  * Un coleg care a scris ceva (note, istoric, oferte) nu se mai șterge: cheile spre el sunt
  * `restrict`, iar contul se oprește cu `active = false`. Doar sesiunile și parola se șterg odată cu el.
  */
-import { boolean, index, jsonb, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core'
+import { bigint, boolean, index, integer, jsonb, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core'
 
 import { moment, timestamps } from './columns'
 import type { TeamRole, UserPermissions } from './values'
@@ -105,4 +106,21 @@ export const verifications = pgTable(
     ...timestamps(),
   },
   (t) => [index('verifications_identifier_idx').on(t.identifier)],
+)
+
+/**
+ * Limita de încercări a Better Auth (login, cereri de link pentru parolă), ținută în bază: pe Plesk,
+ * Passenger poate porni mai multe procese, iar o limită în memorie ar fi separată în fiecare.
+ * Cheia e IP + adresa cererii. Better Auth șterge singur rândurile vechi.
+ */
+export const rateLimits = pgTable(
+  'rate_limits',
+  {
+    id: textId(),
+    key: text().notNull(),
+    count: integer().notNull(),
+    /** Ultima încercare, în milisecunde (Date.now()), cum o scrie Better Auth. */
+    lastRequest: bigint({ mode: 'number' }).notNull(),
+  },
+  (t) => [uniqueIndex('rate_limits_key_unique').on(t.key), index('rate_limits_last_request_idx').on(t.lastRequest)],
 )

@@ -13,17 +13,22 @@ Schema e în `packages/db/src/schema/`, scrisă cu Drizzle 0.45. Aici e lista ta
   ```
   `drizzle-kit generate` aplică setarea. `drizzle-kit export` o ignoră și scoate nume camelCase, deci nu-l folosiți ca să verificați SQL-ul. În CHECK-uri numele coloanelor sunt scrise de mână, în snake_case.
 - **Momentele** sunt `timestamp(3) with time zone`, la milisecundă, cât ține un `Date` din JS. Așa o valoare citită și scrisă înapoi rămâne identică.
-- **Better Auth, versiunea 1.7.3 sau mai nouă.** Versiunile 1.7.0–1.7.2 cereau o coloană `issuer` în `account`, iar 1.7.3 a scos-o. Tabelele au nume la plural (`user` e cuvânt rezervat în Postgres), deci adaptorul primește:
+- **Migrările** sunt în `packages/db/migrations`: `0000_schema-initiala` e schema de mai jos, așa cum a fost verificată; `0001_limite-login-si-furnizori` adaugă tabelul `rate_limits` și coloanele `search_text` și `version` la `suppliers`; `0002_nume-unic-furnizori` adaugă `suppliers.name_key` (numele normalizat, `NOT NULL`) cu index unic. 0002 presupune că `suppliers` e gol (adevărat peste tot când a fost scrisă: baza nouă nu are încă date); pe o bază cu furnizori, coloana s-ar completa întâi cu `normalizeSearch(name)`. Se fac cu `npm run db:generate` și se aplică cu `npm run db:migrate`.
+- **Better Auth, versiunea 1.7.3 sau mai nouă** (fixat la 1.7.27). Versiunile 1.7.0–1.7.2 cereau o coloană `issuer` în `account`, iar 1.7.3 a scos-o. Tabelele au nume la plural (`user` e cuvânt rezervat în Postgres), deci adaptorul primește:
   ```ts
   drizzleAdapter(db, {
     provider: 'pg',
-    schema: { user: users, session: sessions, account: accounts, verification: verifications },
+    transaction: true,
+    schema: { user: users, session: sessions, account: accounts, verification: verifications, rateLimit: rateLimits },
   })
   ```
   - Fără `usePlural`.
   - Câmpurile noastre (`isAdmin`, `active`, `role`, `permissions`, `lastSeenAt`) au valori implicite în bază, pentru că Better Auth scrie doar câmpurile pe care le știe. Serviciile citesc drepturile prin Drizzle, după `userId` din sesiune.
-  - Înregistrarea publică e oprită (`emailAndPassword.disableSignUp`, numele opțiunii e de verificat).
-  - Un cont cu `active = false` se oprește dintr-un hook la crearea sesiunii.
+  - Înregistrarea publică e oprită (`emailAndPassword.disableSignUp`, verificat în 1.7.27: `/sign-up/email` răspunde `EMAIL_PASSWORD_SIGN_UP_DISABLED`).
+  - Un cont cu `active = false` se oprește dintr-un hook la crearea sesiunii (`ACCOUNT_DISABLED`, 403). Fără cache al sesiunii în cookie: fiecare cerere recitește colegul (`loadActor`), deci un cont oprit iese imediat. La oprire, `deactivateUser` din `@mateka/core/users` șterge și sesiunile, și linkurile de parolă nefolosite.
+  - Linkul de parolă e de unică folosință; după ce omul își pune parola, se închid toate sesiunile lui (`revokeSessionsOnPasswordReset`) și se anulează celelalte linkuri (`onPasswordReset` → `endPasswordLinks`, care șterge din `verifications` rândurile `reset-password:%` ale contului).
+  - Rutele Better Auth nefolosite (înregistrare, conturi sociale, `/update-user`, `/change-email`, `/delete-user` …) sunt oprite cu `disabledPaths` și răspund 404.
+  - Limita de încercări (login, cereri de link) stă în `rate_limits` (`rateLimit.storage: 'database'`), pentru că Passenger poate porni mai multe procese.
   - Fără pluginul `admin` din Better Auth: pluginul adaugă la `user` propriul `role` (implicit „user”) și s-ar bate cap în cap cu al nostru.
 - **Linkul „Trimite-i link să-și pună parola”** (și resetarea) e bun **24 de ore**: `emailAndPassword.resetPasswordTokenExpiresIn: 60 * 60 * 24`. Folosește fluxul de resetare din Better Auth, deci nu e nevoie de alt tabel:
   - adminul creează contul fără parolă;
@@ -32,7 +37,7 @@ Schema e în `packages/db/src/schema/`, scrisă cu Drizzle 0.45. Aici e lista ta
 
   Fără acel rând, colegul nu și-a pus încă parola.
 - **Conturile nu se șterg** după ce omul a scris ceva. Cheile spre `users` sunt `restrict`: autorul notelor, cel din istoric, cine a urcat un fișier, a scris o cerere, a trimis o ofertă, a adăugat un rând sau a schimbat datele de pe site. Un coleg care pleacă primește `active = false`. Doar `sessions` și `accounts` se șterg odată cu contul.
-- **Versiunea (`version`)** e pe `quote_requests`, `products` și `customers`. Serviciul o crește la orice schimbare și salvează cu `WHERE id = ? AND version = ?`. Dacă nu se schimbă niciun rând, cineva a salvat între timp și răspunsul e `conflict`. La cereri, versiunea crește și când se schimbă rândurile, notițele sau fișierele. Trimiterea ofertei compară versiunea văzută în previzualizare.
+- **Versiunea (`version`)** e pe `quote_requests`, `products`, `customers` și `suppliers` (furnizorii sunt modulul-model pentru celelalte). Serviciul o crește la orice schimbare și salvează cu `WHERE id = ? AND version = ?`. Dacă nu se schimbă niciun rând, cineva a salvat între timp și răspunsul e `conflict`. La cereri, versiunea crește și când se schimbă rândurile, notițele sau fișierele. Trimiterea ofertei compară versiunea văzută în previzualizare.
 - **Căutarea.** Coloanele `searchText` le scrie serviciul cu `normalizeSearch`. Căutarea e de tip „conține”, deci nu au index: un index btree nu ajută la `LIKE '%…%'` și ar putea cădea pe textele lungi.
 - **Telefoanele normalizate** sunt doar cifre, cu prefixul țării: `0722 523 308` → `40722523308`. E rezultatul `toE164` de azi, fără `+`.
 - **Limitele formularului** (`quote-limits`) numără doar cererile cu `origin = 'site'`. Cele scrise în admin nu consumă din limita clientului.
@@ -55,7 +60,7 @@ Schema e în `packages/db/src/schema/`, scrisă cu Drizzle 0.45. Aici e lista ta
 | `files` | Orice fișier din `STORAGE_DIR`, public sau privat, cu cheia din Payload pentru copiere și redirect |
 | `categories` | Categoriile, una în alta prin `parentId` |
 | `brands` | Mărcile |
-| `suppliers` | Furnizorii (sursa importurilor) |
+| `suppliers` | Furnizorii (sursa importurilor), cu `search_text`, `version` și `name_key` (numele normalizat, unic) |
 | `products` | Produsele și cheresteaua; `published` = „Se vede pe site”, `archivedAt` = scos din vânzare |
 | `product_lengths` | Lungimile de cherestea, câte un rând (id stabil, pentru stoc) |
 | `product_slug_redirects` | Adresele vechi de produs care trimit la cel de acum |
@@ -73,6 +78,7 @@ Schema e în `packages/db/src/schema/`, scrisă cu Drizzle 0.45. Aici e lista ta
 | `site_settings` | „Date de pe site”: un singur rând (id = 1) |
 | `audit_log` | Istoricul: cine ce a schimbat, la orice modul |
 | `outbox` | Emailuri și anunțuri către site, de trimis sau de reîncercat |
+| `rate_limits` | Limita de încercări a Better Auth (login, linkuri de parolă), pe IP și adresă |
 
 ## Regulile din bază și cele din servicii
 
@@ -86,6 +92,7 @@ Schema e în `packages/db/src/schema/`, scrisă cu Drizzle 0.45. Aici e lista ta
 - `site_settings` are un singur rând.
 
 **În servicii:**
+- **Numele unui furnizor** e unic după `name_key` (fără diacritice, litere mici, spații strânse). Indexul unic din bază oprește și două adăugări simultane; serviciul traduce eroarea în `conflict`, cu mesaj pe câmpul „nume”.
 - **`product_slug_redirects.oldSlug`** nu poate fi egal cu niciun `products.slug` de acum. Când se schimbă slug-ul unui produs, cel vechi se adaugă singur aici. Dacă un produs vrea un slug care e adresă veche, serviciul refuză, iar omul poate scoate întâi redirectul.
 - **Un produs arhivat** nu se publică.
 - **Fiecare produs își alege prețul**, și cheresteaua: prețul afișat sau „Cere ofertă”.
@@ -161,7 +168,7 @@ Numerele dintre paranteze sunt din baza locală (`mateka`). Cea de producție po
 
 ### `suppliers` → `suppliers` (0)
 
-Toate câmpurile trec la fel.
+Toate câmpurile trec la fel. `searchText` se calculează (nume, site, contact), `nameKey` = `normalizeSearch(name)` (doi furnizori cu același nume normalizat nu pot exista), `version` = 1.
 
 ### `products` → `products` + `product_lengths` + `product_slug_redirects` + `product_images` (135, din care 22 de cherestea)
 
@@ -304,8 +311,5 @@ Administratorii văd tot, prin `isAdmin`. Colegii cu „altfel” nu primesc nim
   - Fluxul de invitație e din `api/routes/password.ts` și `utils/password.ts` (ramura main). Termenul îl dă `resetPasswordTokenExpiresIn`, implicit o oră.
   - Scrypt e din [documentația email + parolă](https://www.better-auth.com/docs/authentication/email-password), iar câmpurile pluginului `admin` din [documentația pluginului](https://www.better-auth.com/docs/plugins/admin).
   - Hashing-ul Payload (pbkdf2-sha256) l-am văzut în `payload/dist/auth`.
-- **Neverificat:**
-  - numele opțiunii `emailAndPassword.disableSignUp`;
-  - tipul `json` în `additionalFields`;
-  - join-urile Better Auth cu tabele la plural;
-  - SQL-ul n-a rulat pe un Postgres (serverul local e doar pentru citire).
+- **Verificat la fundație (1.7.27, Postgres 17 local):** migrările se aplică pe o bază goală; `disableSignUp`; maparea la plural, inclusiv `rateLimit`; fluxul link → `/reset-password/<cod>` → parolă nouă creează rândul `accounts` (`credential`, `accountId = userId`); hook-ul pentru conturi oprite; limita de încercări în bază.
+- **Nefolosit:** `additionalFields` (câmpurile noastre se citesc prin Drizzle) și join-urile Better Auth (`advanced.database.joins` rămâne oprit).

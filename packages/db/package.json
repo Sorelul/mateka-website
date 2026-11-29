@@ -7,14 +7,23 @@
   "exports": {
     ".": "./src/index.ts",
     "./schema": "./src/schema/index.ts",
-    "./values": "./src/schema/values.ts"
+    "./values": "./src/schema/values.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "scripts": {
+    "generate": "drizzle-kit generate",
+    "migrate": "drizzle-kit migrate",
+    "studio": "drizzle-kit studio",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "drizzle-orm": "0.45.2",
     "pg": "8.20.0"
   },
   "devDependencies": {
+    "@types/node": "22.19.9",
     "@types/pg": "8.20.0",
-    "drizzle-kit": "0.31.7"
+    "drizzle-kit": "0.31.7",
+    "typescript": "5.7.3"
   }
 }

@@ -81,9 +81,17 @@ export const suppliers = pgTable(
     /** Persoana de contact, telefon, email: text liber. */
     contact: text(),
     notes: text(),
+    /**
+     * Numele normalizat (normalizeSearch: fără diacritice, litere mici, spații strânse). Indexul unic
+     * oprește doi furnizori cu același nume chiar dacă doi colegi îi adaugă în aceeași clipă.
+     */
+    nameKey: text().notNull(),
+    /** Text pentru căutarea din admin, fără diacritice (normalizeSearch): nume, site, contact. */
+    searchText: text().notNull().default(''),
+    version: version(),
     ...timestamps(),
   },
-  (t) => [uniqueIndex('suppliers_slug_unique').on(t.slug)],
+  (t) => [uniqueIndex('suppliers_slug_unique').on(t.slug), uniqueIndex('suppliers_name_key_unique').on(t.nameKey)],
 )
 
 export const products = pgTable(

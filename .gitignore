@@ -53,3 +53,6 @@ test-results/
 playwright-report/
 blob-report/
 playwright/.cache/
+
+# Fișierele adminului nou, local (STORAGE_DIR); pe server stau în afara copiei repo-ului
+/storage/

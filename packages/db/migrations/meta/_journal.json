@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1795952362357,
+      "tag": "0000_schema-initiala",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795952383115,
+      "tag": "0001_limite-login-si-furnizori",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795955053944,
+      "tag": "0002_nume-unic-furnizori",
+      "breakpoints": true
+    }
+  ]
+}
