@@ -1,0 +1,47 @@
+/**
+ * „Date de pe site”: un singur rând (id = 1), cu ce poate schimba proprietarul fără cod.
+ * Câmpurile goale nu apar pe site. Listele sunt jsonb, citite întregi.
+ */
+import { sql } from 'drizzle-orm'
+import { boolean, check, integer, jsonb, pgTable, text } from 'drizzle-orm/pg-core'
+
+import { users } from './auth'
+import { updatedAt } from './columns'
+import type { SitePhone } from './values'
+
+export const siteSettings = pgTable(
+  'site_settings',
+  {
+    id: integer().primaryKey().default(1),
+
+    // Contact
+    address: text(),
+    phones: jsonb().$type<SitePhone[]>().notNull().default([]),
+    whatsapp: text(),
+    email: text(),
+    /** Programul, câte un rând: „Luni–Vineri 08–17”, „Sâmbătă 08–13”. Primul apare în antet. */
+    openingHours: jsonb().$type<string[]>().notNull().default([]),
+    mapsUrl: text(),
+    wazeUrl: text(),
+    facebookUrl: text(),
+    instagramUrl: text(),
+
+    // Texte
+    /** „în 2 ore lucrătoare”. */
+    responseTime: text(),
+    /** Termenul general pentru produsele aduse la comandă: „3–5 zile lucrătoare”. */
+    onOrderLeadTime: text(),
+    deliveryInfo: text(),
+
+    // Notificări (nu apar pe site)
+    /** Cine primește emailul la o cerere nouă. Gol = emailul de contact. */
+    quoteNotificationEmails: jsonb().$type<string[]>().notNull().default([]),
+    /** Clientul primește o confirmare pe email, dacă și-a lăsat adresa. */
+    sendClientConfirmation: boolean().notNull().default(true),
+
+    updatedAt: updatedAt(),
+    updatedById: text().references(() => users.id, { onDelete: 'restrict' }),
+  },
+  // Nume de coloană scris direct: `casing` nu se aplică în SQL-ul scris de mână.
+  () => [check('site_settings_single_row', sql`id = 1`)],
+)
