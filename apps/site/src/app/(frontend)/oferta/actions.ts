@@ -6,7 +6,7 @@ import { QUOTE_ATTACHMENT_MAX_BYTES, isAllowedAttachmentType } from '@/lib/attac
 import { formatSection, lumberTypeLabel, pieceVolumeM3, roundVolume } from '@/lib/lumber'
 import { getPayloadClient } from '@/lib/payload'
 import { visiblePrice } from '@/lib/product-labels'
-import { quoteSummaryParts } from '@/lib/quote-emails'
+import { HELP_REQUEST_PREFIX, quoteSummaryParts } from '@/lib/quote-emails'
 import { requestIpHash, tooManyRequestsFromIp } from '@/lib/quote-limits'
 import { sendQuoteEmails, type QuoteEmailAttachment } from '@/lib/send-quote-emails'
 import type { QuoteRequest } from '@/payload-types'
@@ -86,6 +86,10 @@ export async function submitQuoteRequest(_previous: SubmitQuoteState, formData: 
   const deliveryRaw = text(formData, 'delivery', 20)
   const address = line(formData, 'address', 300)
   const message = text(formData, 'message', 2000)
+  // „Nu știu exact ce-mi trebuie”: ce construiește clientul, ca lista s-o facem noi la telefon.
+  const project = text(formData, 'project', 1500)
+  // Clientul a confirmat că vrea doar puținele bucăți din listă (formularul l-a întrebat).
+  const smallConfirmed = formData.get('smallConfirmed') === '1'
   const consent = formData.get('consent') === 'on'
   const lumberLines = parseLines(text(formData, 'rows', 20_000), toLumberLine)
   const productLines = parseLines(text(formData, 'products', 20_000), toProductLine)
@@ -95,8 +99,8 @@ export async function submitQuoteRequest(_previous: SubmitQuoteState, formData: 
   if (!lumberLines || !productLines) return error('Lista nu a putut fi citită. Reîncarcă pagina și încearcă din nou.')
 
   const missing: string[] = []
-  if (lumberLines.length === 0 && productLines.length === 0 && !file) {
-    missing.push('cel puțin o dimensiune de cherestea, un produs din catalog sau o poză cu lista')
+  if (lumberLines.length === 0 && productLines.length === 0 && !file && project.length < 5) {
+    missing.push('cel puțin o dimensiune de cherestea, un produs din catalog, o poză cu lista sau ce vrei să construiești')
   }
   if (name.length < 2) missing.push('numele')
   const phoneDigits = phone.replace(/\D/g, '')
@@ -166,6 +170,13 @@ export async function submitQuoteRequest(_previous: SubmitQuoteState, formData: 
     })
   }
 
+  // Până la adminul nou (cu câmpuri proprii), ce construiește clientul și confirmarea stau în mesaj, primele.
+  const notes = [
+    project ? `${HELP_REQUEST_PREFIX} Ce construiește: ${project}` : '',
+    smallConfirmed && !project ? 'A confirmat în formular că vrea doar atât.' : '',
+    message,
+  ].filter(Boolean)
+
   const lumberItems = items.filter((item) => item.kind === 'lumber')
   const totalPieces = lumberItems.reduce((sum, item) => sum + item.quantity, 0)
   const totalVolumeM3 = roundVolume(lumberItems.reduce((sum, item) => sum + (item.volumeM3 ?? 0), 0))
@@ -199,7 +210,7 @@ export async function submitQuoteRequest(_previous: SubmitQuoteState, formData: 
         email: email || undefined,
         delivery,
         address: delivery === 'pickup' ? undefined : address,
-        message: message || undefined,
+        message: notes.length > 0 ? notes.join('\n\n') : undefined,
         items,
         totalPieces,
         totalVolumeM3,
@@ -226,5 +237,6 @@ export async function submitQuoteRequest(_previous: SubmitQuoteState, formData: 
 
   const parts = quoteSummaryParts(request)
   if (file) parts.push('poza cu lista ta')
+  if (project) parts.push('descrierea lucrării tale')
   return { status: 'success', summary: parts.join(', '), phone }
 }

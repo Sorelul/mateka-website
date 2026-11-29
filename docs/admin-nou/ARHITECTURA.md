@@ -71,7 +71,7 @@ Pașii exacți sunt în `docs/deploy-plesk.md`. Pe scurt:
 0. **Proba pe Plesk.** Repo-ul restructurat, adminul doar „în lucru”. Dacă cele două aplicații pornesc pe server din același repo, mergem mai departe.
 1. **Fundația** (un singur lucrător, în ordine): schema completă (cu loc pentru stoc și flotă), login, `requirePermission`, scheletul adminului și meniul, helperele de stocare și istoric, baza de test, un modul simplu (Furnizori) ca model pentru restul.
 2. **Module în paralel**, fiecare lucrător în folderele lui:
-   - A. Cereri și oferte
+   - A. Cereri și oferte (cu semnul „Vrea ajutor cu lista” și ce construiește clientul, plus „a confirmat că vrea doar atât”, din formularul site-ului)
    - B. Clienți, cu unirea dublurilor (deține `linkCustomer`)
    - C. Catalog: produse, categorii, mărci, poze, editorul de descrieri (deține căutarea de produse pentru cereri)
    - D. Datele de pe site și Echipa (conturi, linkuri de setare a parolei)

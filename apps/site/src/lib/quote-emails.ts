@@ -48,7 +48,10 @@ const lumberItemsOf = (request: QuoteRequest): QuoteItem[] => (request.items ?? 
 const productItemsOf = (request: QuoteRequest): QuoteItem[] => (request.items ?? []).filter((item) => item.kind === 'product')
 
 /** „2 dimensiuni de cherestea (40 de bucăți, 0,300 m³)”, „1 produs”: folosit și în mesajul de pe site. */
-export const quoteSummaryParts = (request: Pick<QuoteRequest, 'items' | 'totalPieces' | 'totalVolumeM3'>): string[] => {
+/** Începutul mesajului când clientul nu știe ce-i trebuie și ne-a spus ce construiește (vezi formularul). */
+export const HELP_REQUEST_PREFIX = 'Vrea ajutor cu lista.'
+
+export const quoteSummaryParts =(request: Pick<QuoteRequest, 'items' | 'totalPieces' | 'totalVolumeM3'>): string[] => {
   const items = request.items ?? []
   const lumberCount = items.filter((item) => item.kind === 'lumber').length
   const productCount = items.filter((item) => item.kind === 'product').length
@@ -121,6 +124,7 @@ const productLinesText = (request: QuoteRequest): string[] => {
 export const buildDepotEmail = ({ request, siteUrl, hasAttachment }: QuoteEmailInput): QuoteEmail => {
   const parts = quoteSummaryParts(request)
   if (hasAttachment) parts.push('poză cu lista')
+  if (request.message?.startsWith(HELP_REQUEST_PREFIX)) parts.push('vrea ajutor cu lista')
   const subject = `Cerere nouă: ${request.name} · ${parts.join(', ') || 'fără produse'}`
   const adminUrl = `${siteUrl}/admin/collections/quote-requests/${request.id}`
   const receivedAt = dateFormatter.format(new Date(request.createdAt))

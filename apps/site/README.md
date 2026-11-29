@@ -219,6 +219,7 @@ Local, limita se aplică și pe `localhost`. După multe cereri de test, șterge
 - **Cheresteaua nu are preț pe site.** Se vinde la bucată, prețul se face pe m³ după cantitate. Un hook forțează `saleMode = quote` pentru produsele de tip cherestea.
 - **Un produs de cherestea = tip + secțiune**, cu lungimile disponibile (ex.: „Scândură 2,5 × 15 cm”, 2/3/4/5 m). Lista oferă doar combinațiile care există.
 - **Cererile de ofertă** nu sunt accesibile prin API public; se creează doar din server action.
+- **Cereri care par incomplete:** dacă în cerere sunt cel mult 3 bucăți de cherestea și nimic altceva (fără produse, poză sau descriere), formularul întreabă „Doar atât îți trebuie?” înainte de trimitere, cu trei răspunsuri: „Da, doar atât”, „Nu, mai adaug” și „Nu știu cât îmi trebuie”. Ultimul deschide „Spune-ne ce construiești”, care e și la pasul 1, pentru oricine. O cerere poate avea doar descrierea, fără listă. Până la adminul nou, descrierea ajunge la începutul mesajului („Vrea ajutor cu lista. Ce construiește: …”, apare și în subiectul emailului către depozit), iar confirmarea ca „A confirmat în formular că vrea doar atât.” În statistici: evenimentul `quote_check` cu `choice` = `doar_atat`, `mai_adaug` sau `ajutor`.
 - **Pozele trimise de clienți** stau în `quote-attachments` (privat, în `uploads/`), nu în `media` (public).
 - **Importuri de la furnizori** (etapa 2): cheia unică e `supplier + supplierSku`; câmpurile din „Câmpuri blocate la import” nu se suprascriu.
 

@@ -46,6 +46,11 @@ type Row = {
 
 const PREFERRED_LENGTH_M = 4
 const SHRINK_ABOVE_BYTES = 1_500_000
+/**
+ * Cu atât de puține bucăți de cherestea și nimic altceva în cerere, întrebăm o dată dacă e tot:
+ * de obicei e o greșeală (o singură riglă) sau clientul nu știe cât îi trebuie.
+ */
+const SMALL_LUMBER_PIECES = 3
 
 const fieldLabel = 'text-[13px] font-semibold tracking-[0.06em] text-muted-foreground uppercase'
 const selectClass =
@@ -109,6 +114,14 @@ export function QuoteForm({ catalog, phones, responseTime, initialProductId }: P
     status: 'idle',
   })
   const [isPreparing, setIsPreparing] = useState(false)
+  // „Nu știu exact ce-mi trebuie”: clientul spune ce construiește, iar lista o facem noi la telefon.
+  const [project, setProject] = useState('')
+  const [helpOpen, setHelpOpen] = useState(false)
+  const [helpFocusRequest, setHelpFocusRequest] = useState(0)
+  const [smallCheckOpen, setSmallCheckOpen] = useState(false)
+  const smallConfirmedRef = useRef(false)
+  const smallCheckRef = useRef<HTMLHeadingElement>(null)
+  const formRef = useRef<HTMLFormElement>(null)
   // Formularul se trimite doar prin JavaScript. Până se încarcă React, browserul l-ar trimite singur,
   // ca GET: datele clientului ar ajunge în adresa paginii, iar cererea nu s-ar salva.
   const isHydrated = useSyncExternalStore(
@@ -132,7 +145,20 @@ export function QuoteForm({ catalog, phones, responseTime, initialProductId }: P
     }
   }, [state])
 
-  const updateRow = (key: number, change: (row: Row) => Row) =>
+  useEffect(() => {
+    if (smallCheckOpen) smallCheckRef.current?.focus()
+  }, [smallCheckOpen])
+
+  useEffect(() => {
+    if (helpFocusRequest === 0) return
+    // Întâi focus (sare imediat la câmp), apoi centrare lină: derularea lină singură se poate opri
+    // când panoul de întrebare dispare și pagina se scurtează.
+    const field = document.getElementById('proiect')
+    field?.focus()
+    field?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [helpFocusRequest])
+
+  const updateRow =(key: number, change: (row: Row) => Row) =>
     setRows((current) => current.map((row) => (row.key === key ? change(row) : row)))
 
   const changeType = (key: number, type: LumberType) =>
@@ -174,6 +200,48 @@ export function QuoteForm({ catalog, phones, responseTime, initialProductId }: P
   })
   const totalPieces = computed.reduce((sum, item) => sum + item.quantity, 0)
   const totalVolume = computed.reduce((sum, item) => sum + item.volume, 0)
+  const projectText = project.trim()
+
+  // Doar câteva bucăți de cherestea, fără alte produse, poză sau descriere: cererea pare incompletă.
+  const looksIncomplete = (hasFile: boolean) =>
+    totalPieces > 0 &&
+    totalPieces <= SMALL_LUMBER_PIECES &&
+    listedProducts.length === 0 &&
+    !hasFile &&
+    !projectText
+  const typeLabels = new Map(catalog.map((group) => [group.type, group.label]))
+  const pickedLumber = computed
+    .filter((item) => item.quantity > 0)
+    .map(({ row, section, quantity }) =>
+      `${quantity} × ${typeLabels.get(row.type) ?? ''} ${section?.label ?? ''}, ${formatDecimal(row.lengthM)} m`.replace(/\s+/g, ' '),
+    )
+  // Panoul se închide singur dacă între timp clientul a adăugat ceva.
+  const showSmallCheck = smallCheckOpen && looksIncomplete(fileName !== '')
+
+  const openHelp = (from: 'link' | 'intrebare') => {
+    if (from === 'intrebare') {
+      setSmallCheckOpen(false)
+      track('quote_check', { choice: 'ajutor' })
+    }
+    setHelpOpen(true)
+    setHelpFocusRequest((count) => count + 1)
+  }
+
+  const confirmSmallOrder = () => {
+    smallConfirmedRef.current = true
+    setSmallCheckOpen(false)
+    track('quote_check', { choice: 'doar_atat' })
+    formRef.current?.requestSubmit()
+  }
+
+  const addMoreLumber = () => {
+    setSmallCheckOpen(false)
+    track('quote_check', { choice: 'mai_adaug' })
+    const last = rows[rows.length - 1]
+    const field = last ? document.getElementById(`buc-${last.key}`) : null
+    field?.focus()
+    field?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -190,14 +258,23 @@ export function QuoteForm({ catalog, phones, responseTime, initialProductId }: P
       document.getElementById(`buc-${rows[emptyIndex].key}`)?.focus()
       return
     }
-    if (!usesLumber && listedProducts.length === 0 && !hasFile) {
+    if (!usesLumber && listedProducts.length === 0 && !hasFile && !projectText) {
       setClientError(
-        'Adaugă cel puțin o dimensiune de cherestea (cu numărul de bucăți), un produs din catalog sau o poză cu lista.',
+        'Adaugă cel puțin o dimensiune de cherestea (cu numărul de bucăți), un produs din catalog, o poză cu lista sau spune-ne ce construiești.',
       )
       if (rows[0]) document.getElementById(`buc-${rows[0].key}`)?.focus()
       return
     }
+    const smallOrder = looksIncomplete(hasFile)
+    if (smallOrder && !smallConfirmedRef.current) {
+      setClientError('')
+      setSmallCheckOpen(true)
+      return
+    }
+    setSmallCheckOpen(false)
     setClientError('')
+    formData.set('project', projectText)
+    if (smallOrder) formData.set('smallConfirmed', '1')
     formData.set(
       'rows',
       JSON.stringify(
@@ -265,7 +342,7 @@ export function QuoteForm({ catalog, phones, responseTime, initialProductId }: P
   return (
     <div ref={topRef} className="scroll-mt-6">
       {/* data-clarity-mask: înregistrările Clarity nu arată ce scrie clientul (nume, telefon, adresă). */}
-      <form onSubmit={handleSubmit} noValidate data-clarity-mask="true" className="flex flex-col gap-5">
+      <form ref={formRef} onSubmit={handleSubmit} noValidate data-clarity-mask="true" className="flex flex-col gap-5">
         {/* 1. Cherestea */}
         <section
           id="cherestea"
@@ -439,6 +516,36 @@ export function QuoteForm({ catalog, phones, responseTime, initialProductId }: P
             />
             {fileName && <span className="basis-full text-[15px] font-semibold text-success">Atașat: {fileName}</span>}
           </div>
+
+          <div className="mt-4 flex flex-col gap-1.5 rounded-md bg-paper p-4.5">
+            {helpOpen ? (
+              <>
+                <label htmlFor="proiect" className="font-bold">
+                  Spune-ne ce construiești
+                </label>
+                <span id="proiect-ajutor" className="text-[15px] text-muted-foreground">
+                  Te sunăm și facem lista împreună. Dacă ai o schiță, atașeaz-o mai sus.
+                </span>
+                <Textarea
+                  id="proiect"
+                  aria-describedby="proiect-ajutor"
+                  rows={3}
+                  maxLength={1500}
+                  value={project}
+                  onChange={(event) => setProject(event.target.value)}
+                  placeholder="Ex.: un foișor de 3 × 4 m, acoperiș pentru o magazie de 20 m², un gard de 15 m"
+                  className="bg-white"
+                />
+              </>
+            ) : (
+              <button type="button" onClick={() => openHelp('link')} className="flex flex-col items-start gap-0.5 text-left">
+                <span className="font-bold underline underline-offset-4">
+                  Nu știi exact ce dimensiuni sau câte bucăți îți trebuie?
+                </span>
+                <span className="text-[15px] text-muted-foreground">Spune-ne ce construiești și facem noi lista.</span>
+              </button>
+            )}
+          </div>
         </section>
 
         {/* 2. Alte produse (adăugate din catalog) */}
@@ -576,6 +683,29 @@ export function QuoteForm({ catalog, phones, responseTime, initialProductId }: P
             </label>
           </div>
 
+          {showSmallCheck && (
+            <div role="group" aria-labelledby="doar-atat" className="flex flex-col gap-3 rounded-md border-[1.5px] border-ink bg-paper p-4.5">
+              <h3 id="doar-atat" ref={smallCheckRef} tabIndex={-1} className="text-xl font-bold outline-none">
+                Doar atât îți trebuie?
+              </h3>
+              <p>
+                Ai cerut {countLabel(totalPieces, 'bucată', 'bucăți')} de cherestea: {pickedLumber.join('; ')}. Dacă mai ai
+                nevoie de ceva, adaugă acum și primești prețul pe toată lista.
+              </p>
+              <div className="flex flex-wrap gap-2.5">
+                <Button type="button" size="lg" onClick={confirmSmallOrder}>
+                  Da, doar atât
+                </Button>
+                <Button type="button" variant="outlineInk" size="lg" onClick={addMoreLumber}>
+                  Nu, mai adaug
+                </Button>
+                <Button type="button" variant="outlineInk" size="lg" onClick={() => openHelp('intrebare')}>
+                  Nu știu cât îmi trebuie
+                </Button>
+              </div>
+            </div>
+          )}
+
           {errorMessage && (
             <p
               ref={errorRef}
@@ -593,7 +723,8 @@ export function QuoteForm({ catalog, phones, responseTime, initialProductId }: P
             </p>
           </noscript>
 
-          <Button type="submit" size="xl" disabled={busy || !isHydrated} className="w-full">
+          {/* Cât timp întrebăm „Doar atât?”, răspunsul vine din butoanele panoului, nu de aici. */}
+          <Button type="submit" size="xl" disabled={busy || !isHydrated} className={showSmallCheck ? 'hidden' : 'w-full'}>
             {!isHydrated
               ? 'Se încarcă formularul…'
               : isPreparing
