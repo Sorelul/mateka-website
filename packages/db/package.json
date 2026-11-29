@@ -1,0 +1,19 @@
+{
+  "name": "@mateka/db",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Schema Drizzle, migrările și conexiunea la Postgres pentru baza nouă",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema": "./src/schema/index.ts"
+  },
+  "dependencies": {
+    "drizzle-orm": "0.45.4",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "8.23.1",
+    "drizzle-kit": "0.31.11"
+  }
+}

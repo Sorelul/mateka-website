@@ -1,0 +1,10 @@
+{
+  "name": "@mateka/core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Logica adminului nou: servicii, drepturi, calcule",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

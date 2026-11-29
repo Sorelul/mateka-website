@@ -7,6 +7,8 @@ const __filename = fileURLToPath(import.meta.url)
 const dirname = path.dirname(__filename)
 
 const nextConfig: NextConfig = {
+  // Fără AGENTS.md generat de `next dev`.
+  agentRules: false,
   experimental: {
     // Lista de cherestea poate avea atașată o poză (max. 10 MB, verificat în action).
     serverActions: {
@@ -41,7 +43,8 @@ const nextConfig: NextConfig = {
     return webpackConfig
   },
   turbopack: {
-    root: path.resolve(dirname),
+    // Rădăcina repo-ului: acolo e node_modules (npm workspaces).
+    root: path.resolve(dirname, '../..'),
   },
 }
 

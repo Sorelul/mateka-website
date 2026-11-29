@@ -16,9 +16,9 @@
         "killOnServerStop": true,
         "pattern": "- Local:.+(https?://.+)",
         "uriFormat": "%s",
-        "webRoot": "${workspaceFolder}"
+        "webRoot": "${workspaceFolder}/apps/site"
       },
-      "cwd": "${workspaceFolder}"
+      "cwd": "${workspaceFolder}/apps/site"
     }
   ]
 }
