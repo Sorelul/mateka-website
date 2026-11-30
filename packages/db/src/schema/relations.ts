@@ -20,6 +20,8 @@ import { customerEmails, customerFiles, customerNotes, customerPhones, customers
 import { files } from './files'
 import { quoteOfferSends, quoteRequestFiles, quoteRequestItems, quoteRequestNotes, quoteRequests } from './requests'
 import { siteSettings } from './settings'
+import { stockMinimums, stockMovements } from './stock'
+import { vehicleDocuments, vehicles } from './fleet'
 
 // ——— Conturi (cheile `sessions`, `accounts`, `user` sunt cele pe care le caută Better Auth la join-uri) ———
 
@@ -164,4 +166,28 @@ export const siteSettingsRelations = relations(siteSettings, ({ one }) => ({
 
 export const auditLogRelations = relations(auditLog, ({ one }) => ({
   actor: one(users, { fields: [auditLog.actorId], references: [users.id] }),
+}))
+
+// ——— Stoc și mașini ———
+
+export const stockMovementsRelations = relations(stockMovements, ({ one }) => ({
+  product: one(products, { fields: [stockMovements.productId], references: [products.id] }),
+  length: one(productLengths, { fields: [stockMovements.productLengthId], references: [productLengths.id] }),
+  request: one(quoteRequests, { fields: [stockMovements.requestId], references: [quoteRequests.id] }),
+  supplier: one(suppliers, { fields: [stockMovements.supplierId], references: [suppliers.id] }),
+  createdBy: one(users, { fields: [stockMovements.createdById], references: [users.id] }),
+}))
+
+export const stockMinimumsRelations = relations(stockMinimums, ({ one }) => ({
+  product: one(products, { fields: [stockMinimums.productId], references: [products.id] }),
+  length: one(productLengths, { fields: [stockMinimums.productLengthId], references: [productLengths.id] }),
+}))
+
+export const vehiclesRelations = relations(vehicles, ({ many }) => ({
+  documents: many(vehicleDocuments),
+}))
+
+export const vehicleDocumentsRelations = relations(vehicleDocuments, ({ one }) => ({
+  vehicle: one(vehicles, { fields: [vehicleDocuments.vehicleId], references: [vehicles.id] }),
+  createdBy: one(users, { fields: [vehicleDocuments.createdById], references: [users.id] }),
 }))

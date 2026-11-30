@@ -182,7 +182,8 @@ const lengthsByProduct = async (db: DbOrTx, productIds: number[]): Promise<Map<n
   const rows = await db
     .select({ productId: productLengths.productId, lengthM: productLengths.lengthM })
     .from(productLengths)
-    .where(inArray(productLengths.productId, productIds))
+    // Fără lungimile scoase de la produs (păstrate în admin doar pentru stocul vechi).
+    .where(and(inArray(productLengths.productId, productIds), isNull(productLengths.archivedAt)))
     .orderBy(asc(productLengths.productId), asc(productLengths.position), asc(productLengths.lengthM))
   for (const row of rows) result.set(row.productId, [...(result.get(row.productId) ?? []), Number(row.lengthM)])
   return result

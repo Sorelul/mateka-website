@@ -1,17 +1,18 @@
 'use client'
 
 /**
- * Oferta: totalul (refăcut pe loc din ce scrie omul), ce mai lipsește, trimiterea pe WhatsApp sau pe email
- * și trimiterile de până acum. „Vezi exact ce primește clientul” deschide previzualizarea: emailul, cum
+ * Oferta: totalul (refăcut pe loc din ce scrie omul, cu reducerea, dacă e), ce mai lipsește, trimiterea pe
+ * WhatsApp sau pe email, „Descarcă PDF” (oferta din ce e salvat, de pus de mână pe WhatsApp) și trimiterile
+ * de până acum, fiecare cu PDF-ul ei. „Vezi exact ce primește clientul” deschide previzualizarea: emailul, cum
  * arată, și textul de WhatsApp, făcute pe server din ce e salvat. Trimiterea pleacă doar pe versiunea
  * cererii din previzualizare (dacă între timp s-a schimbat ceva, serviciul refuză și previzualizarea se reface).
  */
 import { formatLei, formatWhen } from '@mateka/core/format'
-import { OFFER_CHANNEL_LABELS, REQUEST_CONFLICT } from '@mateka/core/forms/requests'
+import { OFFER_CHANNEL_LABELS, REQUEST_CONFLICT, type DiscountTotals } from '@mateka/core/forms/requests'
 import type { RequestOfferSend } from '@mateka/core/services/requests'
 import type { OfferPreview } from '@mateka/core/services/requests-offer'
 import { normalizePhone } from '@mateka/core/search'
-import { Copy, Eye, Mail, MessageCircle } from 'lucide-react'
+import { Copy, Eye, FileDown, FileText, Mail, MessageCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 
@@ -30,7 +31,10 @@ export const NO_EMAIL_SETUP =
   'Emailurile nu sunt configurate pe server, deci oferta nu poate pleca pe email. Trimite-o pe WhatsApp.'
 
 type Props = {
+  requestId: number
   totalBani: number | null
+  /** Rândurile la prețul standard și reducerea; null până are preț fiecare rând. */
+  discount: DiscountTotals | null
   transportBani: number
   delivery: 'pickup' | 'city' | 'county'
   validDays: number
@@ -295,8 +299,14 @@ const PreviewSheet = ({
   )
 }
 
+/** Adresa PDF-ului: oferta în lucru (de descărcat înainte de trimitere) sau o trimitere. */
+export const offerPdfHref = (requestId: number, sendId?: number): string =>
+  sendId === undefined ? `/cereri/${requestId}/pdf` : `/cereri/${requestId}/pdf/${sendId}`
+
 export const OfferCard = ({
+  requestId,
   totalBani,
+  discount,
   transportBani,
   delivery,
   validDays,
@@ -338,6 +348,13 @@ export const OfferCard = ({
           <span className="font-display text-[40px] leading-none font-bold tabular-nums">
             {totalBani === null ? '–' : formatLei(totalBani)}
           </span>
+          {discount && discount.discountBani > 0 ? (
+            <span className="text-[15px] text-text-2">
+              La prețul standard <span className="tabular-nums line-through">{formatLei(discount.standardTotalBani + transportBani)}</span>
+              {' · '}
+              <span className="font-semibold text-primary-hover">reducere {formatLei(discount.discountBani)}</span>
+            </span>
+          ) : null}
           <span className="text-[15px] text-text-2">
             {delivery === 'pickup' ? 'Ridică de la depozit' : transportBani > 0 ? `Cu transport ${formatLei(transportBani)}` : 'Transport gratuit'}
             {` · bună ${validDays === 1 ? 'o zi' : `${validDays} zile`} de la trimitere`}
@@ -366,6 +383,20 @@ export const OfferCard = ({
             Trimite pe email
           </Button>
           {emailReason && emailReason !== whatsappReason ? <p className="text-sm text-muted-foreground">{emailReason}</p> : null}
+          {ready && !unsaved ? (
+            <Button asChild variant="outline">
+              <a href={offerPdfHref(requestId)} download>
+                <FileDown aria-hidden />
+                Descarcă PDF
+              </a>
+            </Button>
+          ) : (
+            <Button type="button" variant="outline" disabled>
+              <FileDown aria-hidden />
+              Descarcă PDF
+            </Button>
+          )}
+          {ready && unsaved ? <p className="text-sm text-muted-foreground">PDF-ul se face din ce e salvat: așteaptă „Salvat automat”.</p> : null}
           <Button type="button" variant="link" className="w-fit" disabled={unsaved} onClick={() => setMode('view')}>
             <Eye aria-hidden />
             Vezi exact ce primește clientul
@@ -377,14 +408,26 @@ export const OfferCard = ({
             <h3 className="text-base font-semibold">Trimise până acum</h3>
             <ul className="flex flex-col gap-2 text-[15px]">
               {sends.map((send) => (
-                <li key={send.id} className="flex flex-col">
-                  <span>
-                    {formatWhen(new Date(send.sentAt), at)} · {OFFER_CHANNEL_LABELS[send.sentVia]} · {formatLei(send.totalBani)}
-                  </span>
-                  <span className="text-sm break-all text-muted-foreground">
-                    {send.sentVia === 'email' ? send.recipient : `la ${send.recipient}`}
-                    {send.sentByName ? ` · de ${send.sentByName}` : ''}
-                  </span>
+                <li key={send.id} className="flex items-start justify-between gap-3">
+                  <div className="flex min-w-0 flex-col">
+                    <span>
+                      {formatWhen(new Date(send.sentAt), at)} · {OFFER_CHANNEL_LABELS[send.sentVia]} · {formatLei(send.totalBani)}
+                    </span>
+                    <span className="text-sm break-all text-muted-foreground">
+                      Oferta nr. {requestId}-{send.number} · {send.sentVia === 'email' ? send.recipient : `la ${send.recipient}`}
+                      {send.sentByName ? ` · de ${send.sentByName}` : ''}
+                    </span>
+                  </div>
+                  <a
+                    href={offerPdfHref(requestId, send.id)}
+                    target="_blank"
+                    rel="noopener"
+                    aria-label={`PDF-ul ofertei nr. ${requestId}-${send.number}`}
+                    className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-2 font-semibold text-primary-hover underline-offset-4 hover:underline focus-visible:ring-3 focus-visible:ring-ring/40 focus-visible:outline-none"
+                  >
+                    <FileText aria-hidden className="size-4" />
+                    PDF
+                  </a>
                 </li>
               ))}
             </ul>

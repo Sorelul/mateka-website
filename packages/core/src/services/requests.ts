@@ -153,6 +153,8 @@ export type RequestDetailItem = {
   unitPriceBani: number | null
   priceBasis: PriceBasis
   lineTotalBani: number | null
+  /** Prețul standard (reducerea), pus de om; null = fără reducere. Nu vine niciodată din catalog. */
+  listUnitPriceBani: number | null
   /** „adăugat de Sorin, la telefon”; null = l-a cerut clientul. */
   addedByName: string | null
   /**
@@ -179,6 +181,8 @@ export type RequestFile = {
 
 export type RequestOfferSend = {
   id: number
+  /** A câta trimitere a cererii e (1, 2…): numărul ofertei e „<cerere>-<număr>”. */
+  number: number
   sentAt: Date
   sentVia: OfferChannel
   recipient: string
@@ -560,6 +564,7 @@ export const getRequest = async (ctx: ServiceContext, id: unknown): Promise<Resu
         unitPriceBani: quoteRequestItems.unitPriceBani,
         priceBasis: quoteRequestItems.priceBasis,
         lineTotalBani: quoteRequestItems.lineTotalBani,
+        listUnitPriceBani: quoteRequestItems.listUnitPriceBani,
         addedByName: adder.name,
         catalogPriceBani: products.priceBani,
         catalogPriceUnit: products.priceUnit,
@@ -619,6 +624,9 @@ export const getRequest = async (ctx: ServiceContext, id: unknown): Promise<Resu
     ...item,
     ...catalogPriceSuggestion(item.kind, catalogPriceUnit, catalogPriceBani),
   }))
+  // Numărul fiecărei trimiteri, după ordinea în care au fost notate (id), ca în PDF-ul ofertei.
+  const sendOrder = sends.map((send) => send.id).sort((a, b) => a - b)
+  const numberedSends: RequestOfferSend[] = sends.map((send) => ({ ...send, number: sendOrder.indexOf(send.id) + 1 }))
 
   return ok({
     id: request.id,
@@ -669,7 +677,7 @@ export const getRequest = async (ctx: ServiceContext, id: unknown): Promise<Resu
     items,
     notes,
     files: fileRows,
-    sends,
+    sends: numberedSends,
   })
 }
 

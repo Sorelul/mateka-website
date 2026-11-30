@@ -185,9 +185,16 @@ export const productLengths = pgTable(
       .references(() => products.id, { onDelete: 'cascade' }),
     lengthM: meters().notNull(),
     position: integer().notNull().default(0),
+    /**
+     * Scoasă de la produs, dar păstrată pentru mișcările de stoc vechi. Nu mai apare pe site, în cereri
+     * sau la produs; adăugată din nou (aceeași lungime), rândul revine.
+     */
+    archivedAt: moment(),
   },
   (t) => [
     uniqueIndex('product_lengths_product_length_unique').on(t.productId, t.lengthM),
+    // Pentru cheile din stoc pe (lungime, produs): lungimea aleasă trebuie să fie a produsului.
+    uniqueIndex('product_lengths_id_product_unique').on(t.id, t.productId),
     check('product_lengths_length_m_check', sql`length_m > 0`),
   ],
 )

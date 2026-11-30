@@ -6,7 +6,7 @@
 import type { DbOrTx } from '@mateka/db'
 import { brands, categories, productLengths, products } from '@mateka/db/schema'
 import type { LumberType, ProductKind } from '@mateka/db/values'
-import { and, asc, eq, inArray, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, or, sql, type SQL } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
 
@@ -207,9 +207,13 @@ export const refreshProductSearchText = async (
     .select({ productId: productLengths.productId, lengthM: productLengths.lengthM })
     .from(productLengths)
     .where(
-      inArray(
-        productLengths.productId,
-        rows.map((row) => row.id),
+      and(
+        inArray(
+          productLengths.productId,
+          rows.map((row) => row.id),
+        ),
+        // Lungimile scoase de la produs (păstrate doar pentru stocul vechi) nu se mai caută.
+        isNull(productLengths.archivedAt),
       ),
     )
     .orderBy(asc(productLengths.position))

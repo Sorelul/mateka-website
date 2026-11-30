@@ -8,7 +8,11 @@ import { describe, expect, it } from 'vitest'
 import {
   chargedTransportBani,
   computeQuote,
+  discountTotals,
+  hasDiscount,
   lineTotalBani,
+  LIST_PRICE_NOT_HIGHER,
+  listLineTotalBani,
   lineVolumeM3,
   lumberLineLabel,
   catalogPriceSuggestion,
@@ -17,7 +21,9 @@ import {
   LUMBER_LABELS,
   offerFieldsSchema,
   offerProblems,
+  parseDiscountPercent,
   parsePriceBani,
+  priceAfterPercent,
   parseQuantity,
   quantityProblem,
   phoneRequestSchema,
@@ -327,5 +333,133 @@ describe('textul scris de om în ofertă', () => {
     // Fără volum la un rând fără volum (nu „(0,000 m³)”).
     expect(messages.text).toContain('• Cuie <b>100</b>: 2 × 12,00 lei/kg = 24,00 lei')
     expect(messages.text).not.toContain('m³')
+  })
+})
+
+describe('reducerea: prețul standard pe rânduri', () => {
+  it('valoarea la prețul standard se face cu aceeași funcție ca valoarea rândului (m³, bucată, produs)', () => {
+    const m3 = lumber({ unitPriceBani: 145_000, listUnitPriceBani: 160_000 })
+    expect(listLineTotalBani(m3)).toBe(lineTotalBani({ ...m3, unitPriceBani: 160_000 }))
+    expect(listLineTotalBani(m3)).toBe(96_000)
+    const piece = lumber({ priceBasis: 'piece', unitPriceBani: 4_000, listUnitPriceBani: 4_550 })
+    expect(listLineTotalBani(piece)).toBe(91_000)
+    const bag = product({ quantity: 2.5, unitPriceBani: 4_500, listUnitPriceBani: 5_001 })
+    expect(listLineTotalBani(bag)).toBe(lineTotalBani({ ...bag, unitPriceBani: 5_001 }))
+  })
+
+  it('o reducere se arată doar când prețul standard e mai mare decât prețul', () => {
+    expect(hasDiscount({ unitPriceBani: 100, listUnitPriceBani: 120 })).toBe(true)
+    expect(hasDiscount({ unitPriceBani: 100, listUnitPriceBani: 100 })).toBe(false)
+    expect(hasDiscount({ unitPriceBani: 100, listUnitPriceBani: 90 })).toBe(false)
+    expect(hasDiscount({ unitPriceBani: null, listUnitPriceBani: 120 })).toBe(false)
+    expect(hasDiscount({ unitPriceBani: 100, listUnitPriceBani: null })).toBe(false)
+    expect(hasDiscount({ unitPriceBani: 100 })).toBe(false)
+    expect(listLineTotalBani(lumber({ unitPriceBani: 145_000, listUnitPriceBani: 145_000 }))).toBeNull()
+  })
+
+  it('totalurile: la prețul standard, reducerea, de plată; transportul nu are reducere', () => {
+    const quote = computeQuote(
+      [lumber({ unitPriceBani: 145_000, listUnitPriceBani: 160_000 }), product({ unitPriceBani: 4_500 })],
+      chargedTransportBani('city', 15_000),
+    )
+    expect(quote.items.map((item) => item.listLineTotalBani)).toEqual([96_000, null])
+    expect(quote.linesTotalBani).toBe(96_000)
+    expect(quote.offerTotalBani).toBe(111_000)
+    expect(quote.discount).toEqual({ standardTotalBani: 105_000, discountBani: 9_000 })
+    // Fără reducere: standardul e chiar totalul rândurilor.
+    expect(computeQuote([product({ unitPriceBani: 4_500 })], 0).discount).toEqual({ standardTotalBani: 9_000, discountBani: 0 })
+    // Cât lipsește un preț, nici totalul, nici reducerea.
+    expect(computeQuote([lumber({ listUnitPriceBani: 160_000 })], 0).discount).toBeNull()
+    // Trimiterile vechi, fără câmpurile de reducere.
+    expect(discountTotals([{ lineTotalBani: 87_000 }, { lineTotalBani: 9_000, listLineTotalBani: null }])).toEqual({
+      standardTotalBani: 96_000,
+      discountBani: 0,
+    })
+  })
+
+  it('un preț standard care nu e mai mare oprește oferta', () => {
+    const quote = computeQuote(
+      [lumber({ unitPriceBani: 145_000, listUnitPriceBani: 145_000 }), product({ unitPriceBani: 4_500, listUnitPriceBani: 5_000 })],
+      0,
+    )
+    const items = quote.items.map((item, index) => ({ ...item, label: index === 0 ? 'Dulap' : 'Cuie' }))
+    expect(offerProblems({ items, delivery: 'pickup', address: null, deliveryCostBani: null })).toEqual([
+      'Rândul 1 (Dulap): prețul standard trebuie să fie mai mare decât prețul din ofertă.',
+    ])
+    expect(LIST_PRICE_NOT_HIGHER).toBe('Prețul standard trebuie să fie mai mare decât prețul din ofertă.')
+  })
+
+  it('reducerea în procente, din prețul standard, rotunjită la ban; procentele scrise de om', () => {
+    expect(priceAfterPercent(145_000, 10)).toBe(130_500)
+    expect(priceAfterPercent(133_300, 7)).toBe(123_969)
+    expect(priceAfterPercent(999, 12.5)).toBe(874)
+    expect(parseDiscountPercent('10')).toBe(10)
+    expect(parseDiscountPercent('7,5 %')).toBe(7.5)
+    expect(parseDiscountPercent(12.25)).toBe(12.25)
+    for (const bad of ['0', '100', '-5', 'zece', '', '7,555']) expect(parseDiscountPercent(bad)).toBeNull()
+    expect(offerFieldsSchema.safeParse({ discountPercent: '150' }).success).toBe(false)
+    expect(offerFieldsSchema.parse({ discountPercent: '10', prices: [{ itemId: 1, listUnitPrice: '1.600' }] })).toEqual({
+      discountPercent: 10,
+      prices: [{ itemId: 1, listUnitPrice: 160_000 }],
+    })
+  })
+
+  it('textele ofertei: standardul tăiat în HTML (<s>) și pe WhatsApp (~), „în loc de” în textul simplu, plus economia', () => {
+    const messages = offerMessages({
+      name: 'Test local',
+      content: {
+        items: [
+          {
+            kind: 'lumber',
+            label: 'Dulap 5 × 15 cm · 4 m',
+            quantity: 20,
+            unit: null,
+            lengthM: 4,
+            volumeM3: 0.6,
+            priceBasis: 'm3',
+            unitPriceBani: 145_000,
+            lineTotalBani: 87_000,
+            listUnitPriceBani: 160_000,
+            listLineTotalBani: 96_000,
+          },
+          {
+            kind: 'product',
+            label: 'Cuie',
+            quantity: 2,
+            unit: 'kg',
+            lengthM: null,
+            volumeM3: null,
+            priceBasis: 'm3',
+            unitPriceBani: 1200,
+            lineTotalBani: 2400,
+            listUnitPriceBani: null,
+            listLineTotalBani: null,
+          },
+        ],
+        delivery: 'city',
+        address: 'Str. Test 2',
+        deliveryCostBani: 15_000,
+        note: null,
+        validDays: 7,
+        company: { name: null, cif: null, regCom: null, registeredAddress: null, depotAddress: null, phones: [], email: null },
+      },
+      totalBani: 104_400,
+      settings: { address: 'Str. Test 1', phones: [{ number: '0700 000 001' }], email: 'depozit@example.com', openingHours: [], responseTime: null },
+      siteUrl: 'https://exemplu.ro',
+      now: new Date('2026-11-29T10:00:00Z'),
+    })
+    expect(messages.html).toContain('<s style="color:#6B645B">1.600,00 lei/m³</s> 1.450,00 lei/m³')
+    expect(messages.html).toContain('<s style="color:#6B645B">960,00 lei</s> 870,00 lei')
+    expect(messages.html).toContain('Economisești 90,00 lei.')
+    expect(messages.whatsappText).toContain(
+      '• Dulap 5 × 15 cm · 4 m: 20 buc. (0,600 m³) × ~1.600,00 lei/m³~ 1.450,00 lei/m³ = ~960,00 lei~ 870,00 lei',
+    )
+    expect(messages.whatsappText).toContain('• Cuie: 2 × 12,00 lei/kg = 24,00 lei')
+    expect(messages.whatsappText).toContain('*Total: 1.044,00 lei (cu TVA)*\nEconomisești 90,00 lei.')
+    expect(messages.text).toContain(
+      '• Dulap 5 × 15 cm · 4 m: 20 buc. (0,600 m³) × 1.450,00 lei/m³ (în loc de 1.600,00 lei/m³) = 870,00 lei (în loc de 960,00 lei)',
+    )
+    expect(messages.text).toContain('Economisești 90,00 lei.')
+    expect(messages.text).not.toContain('~')
   })
 })

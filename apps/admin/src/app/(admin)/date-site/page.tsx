@@ -29,7 +29,7 @@ export default async function SiteSettingsPage() {
     <>
       <PageHeader
         title="Date de pe site"
-        description={`Telefoanele, adresa, programul și textele pe care le văd clienții, plus cine primește cererile. ${lastChange}`}
+        description={`Telefoanele, adresa, programul, datele firmei și textele pe care le văd clienții, plus cine primește cererile. ${lastChange}`}
       />
       <SettingsForm
         // Altă versiune = formular nou, cu valorile din bază.

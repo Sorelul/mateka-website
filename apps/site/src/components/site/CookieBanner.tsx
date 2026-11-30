@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { onConsentSettingsOpen, openConsentSettings, saveConsent, useConsent } from '@/lib/consent'
@@ -13,7 +13,15 @@ export function CookieBanner({ tools }: { tools: string[] }) {
   const consent = useConsent()
   const [reopened, setReopened] = useState(false)
 
+  const bannerRef = useRef<HTMLElement>(null)
+
   useEffect(() => onConsentSettingsOpen(() => setReopened(true)), [])
+
+  // Deschis din „Setări cookie-uri” (jos în pagină): focusul trece pe banner, ca tastatura și cititorul
+  // de ecran să ajungă la butoane fără să caute bannerul.
+  useEffect(() => {
+    if (reopened) bannerRef.current?.focus()
+  }, [reopened])
 
   if (consent === 'unknown' || (consent !== null && !reopened)) return null
 
@@ -24,6 +32,8 @@ export function CookieBanner({ tools }: { tools: string[] }) {
 
   return (
     <section
+      ref={bannerRef}
+      tabIndex={-1}
       aria-label="Cookie-uri"
       className="fixed inset-x-0 bottom-0 z-50 border-t border-[#3a3631] bg-ink text-paper shadow-[0_-8px_24px_rgb(28_26_23/0.25)] sm:inset-x-auto sm:right-4 sm:bottom-4 sm:max-w-md sm:rounded-lg sm:border"
     >

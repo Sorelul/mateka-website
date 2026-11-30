@@ -7,9 +7,9 @@ const ids = (role: TeamRole, active = true) => visibleModules({ active, ...permi
 
 describe('meniul după drepturi', () => {
   it('fiecare presetare vede doar modulele cu „Vede”', () => {
-    expect(ids('vanzari')).toEqual(['cereri', 'clienti', 'produse', 'categorii'])
-    expect(ids('depozit')).toEqual(['cereri', 'produse', 'categorii', 'furnizori'])
-    expect(ids('vede')).toEqual(['cereri', 'clienti', 'produse', 'categorii', 'furnizori', 'date-site'])
+    expect(ids('vanzari')).toEqual(['cereri', 'clienti', 'produse', 'categorii', 'stoc'])
+    expect(ids('depozit')).toEqual(['cereri', 'produse', 'categorii', 'furnizori', 'stoc', 'flota'])
+    expect(ids('vede')).toEqual(['cereri', 'clienti', 'produse', 'categorii', 'furnizori', 'stoc', 'flota', 'date-site'])
     expect(ids('admin')).toEqual(ADMIN_MODULES.map((m) => m.id))
     expect(ids('altfel')).toEqual([])
   })

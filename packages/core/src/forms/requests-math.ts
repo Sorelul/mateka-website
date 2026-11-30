@@ -143,6 +143,11 @@ export type QuoteLineInput = {
   unitPriceBani: number | null
   /** Contează doar la cherestea (vezi `pricedPerCubicMeter`). */
   priceBasis: PriceBasis
+  /**
+   * Prețul standard (tăiat pe ofertă, lângă `unitPriceBani`), pe aceeași bază; null sau lipsă = fără
+   * reducere. Îl scrie un om, niciodată catalogul. Site-ul nu-l trimite.
+   */
+  listUnitPriceBani?: number | null
 }
 
 /** Volumul unui rând de cherestea, din dimensiuni și bucăți; null la produse sau dacă lipsește ceva. */
@@ -176,6 +181,34 @@ export const lineTotalBani = (line: QuoteLineInput, volumeM3: number | null = li
 }
 
 /**
+ * Rândul arată o reducere doar când are și preț, și preț standard, iar standardul e mai mare. Un preț
+ * standard egal sau mai mic nu se arată (și oprește trimiterea ofertei, vezi `offerProblems`).
+ */
+export const hasDiscount = (line: Pick<QuoteLineInput, 'unitPriceBani' | 'listUnitPriceBani'>): boolean =>
+  line.unitPriceBani !== null &&
+  line.unitPriceBani !== undefined &&
+  line.listUnitPriceBani !== null &&
+  line.listUnitPriceBani !== undefined &&
+  line.listUnitPriceBani > line.unitPriceBani
+
+/**
+ * Valoarea rândului la prețul standard, cu aceeași funcție ca valoarea rândului (`lineTotalBani`); null
+ * când rândul nu arată reducere (vezi `hasDiscount`).
+ */
+export const listLineTotalBani = (line: QuoteLineInput, volumeM3: number | null = lineVolumeM3(line)): number | null =>
+  hasDiscount(line) ? lineTotalBani({ ...line, unitPriceBani: line.listUnitPriceBani! }, volumeM3) : null
+
+/**
+ * Prețul după o reducere în procente, din prețul standard: 1.450 lei cu 10% → 1.305 lei. Rotunjit la ban
+ * (jumătatea în sus), cu numere întregi. `percent` între 0 și 100, cu cel mult două zecimale.
+ */
+export const priceAfterPercent = (listUnitPriceBani: number, percent: number): number => {
+  const hundredths = BigInt(Math.round(percent * 100))
+  const kept = 10_000n - hundredths
+  return Number((BigInt(listUnitPriceBani) * kept * 2n + 10_000n) / 20_000n)
+}
+
+/**
  * Transportul care intră în total: doar la livrare. La „ridică de la depozit” nu se pune, chiar dacă a
  * rămas o sumă în câmp (clientul s-a răzgândit). Aceeași regulă o folosesc totalul și textul ofertei.
  */
@@ -187,6 +220,16 @@ export const chargedTransportBani = (
 export type ComputedLine<T extends QuoteLineInput = QuoteLineInput> = T & {
   volumeM3: number | null
   lineTotalBani: number | null
+  /** Valoarea la prețul standard, doar la un rând cu reducere (`hasDiscount`); altfel null. */
+  listLineTotalBani: number | null
+}
+
+/** Totalurile cu reducere: rândurile la prețul standard, reducerea, ce plătește clientul. */
+export type DiscountTotals = {
+  /** Rândurile la prețul standard (cele fără reducere, la prețul lor), fără transport. */
+  standardTotalBani: number
+  /** Cât scade din rânduri: standard − rânduri. 0 = fără reducere. Transportul nu are reducere. */
+  discountBani: number
 }
 
 export type ComputedQuote<T extends QuoteLineInput = QuoteLineInput> = {
@@ -198,40 +241,65 @@ export type ComputedQuote<T extends QuoteLineInput = QuoteLineInput> = {
   linesTotalBani: number | null
   /** Rânduri + transport; null până are preț fiecare rând (sau dacă nu e niciun rând). */
   offerTotalBani: number | null
+  /** Rândurile la prețul standard și reducerea; null până are preț fiecare rând. */
+  discount: DiscountTotals | null
   /** O valoare sau un volum nu încape în bază (peste 21 de milioane de lei, peste un milion de m³): se refuză salvarea. */
   tooLarge: boolean
 }
 
 /**
- * Volumele, valoarea pe rând, totalurile de cherestea și totalul ofertei (rânduri + transport).
+ * Reducerea din rânduri deja calculate (oferta în lucru sau o trimitere): standardul unui rând fără reducere
+ * e chiar valoarea lui. Merge și pe trimiterile vechi, fără câmpurile de reducere (reducere 0).
+ */
+export const discountTotals = (
+  items: readonly { lineTotalBani: number; listLineTotalBani?: number | null }[],
+): DiscountTotals => {
+  const linesTotal = items.reduce((sum, item) => sum + item.lineTotalBani, 0)
+  const standardTotalBani = items.reduce((sum, item) => sum + Math.max(item.listLineTotalBani ?? 0, item.lineTotalBani), 0)
+  return { standardTotalBani, discountBani: standardTotalBani - linesTotal }
+}
+
+/**
+ * Volumele, valoarea pe rând (și la prețul standard, la rândurile cu reducere), totalurile de cherestea,
+ * reducerea și totalul ofertei (rânduri + transport; transportul nu are reducere).
  * Totalul rămâne null până are preț fiecare rând. Nu se bazează pe ce vine din formular.
  */
 export const computeQuote = <T extends QuoteLineInput>(items: readonly T[], transportBani: number): ComputedQuote<T> => {
   const computed = items.map((item): ComputedLine<T> => {
     const volumeM3 = lineVolumeM3(item)
-    return { ...item, volumeM3, lineTotalBani: lineTotalBani(item, volumeM3) }
+    return { ...item, volumeM3, lineTotalBani: lineTotalBani(item, volumeM3), listLineTotalBani: listLineTotalBani(item, volumeM3) }
   })
   const lumber = computed.filter((item) => item.kind === 'lumber')
   const allPriced = computed.length > 0 && computed.every((item) => item.lineTotalBani !== null)
   const linesTotalBani = allPriced ? computed.reduce((sum, item) => sum + (item.lineTotalBani ?? 0), 0) : null
   const offerTotalBani = linesTotalBani === null ? null : linesTotalBani + transportBani
   const totalVolumeM3 = roundVolume(lumber.reduce((sum, item) => sum + (item.volumeM3 ?? 0), 0))
+  const standardSum = computed.reduce((sum, item) => sum + (item.listLineTotalBani ?? item.lineTotalBani ?? 0), 0)
   return {
     items: computed,
     totalPieces: Math.round(lumber.reduce((sum, item) => sum + item.quantity, 0)),
     totalVolumeM3,
     linesTotalBani,
     offerTotalBani,
+    discount: allPriced
+      ? discountTotals(computed.map((item) => ({ lineTotalBani: item.lineTotalBani!, listLineTotalBani: item.listLineTotalBani })))
+      : null,
     tooLarge:
-      computed.some((item) => (item.lineTotalBani ?? 0) > MAX_BANI || (item.volumeM3 ?? 0) > MAX_VOLUME_M3) ||
+      computed.some(
+        (item) => (item.lineTotalBani ?? 0) > MAX_BANI || (item.listLineTotalBani ?? 0) > MAX_BANI || (item.volumeM3 ?? 0) > MAX_VOLUME_M3,
+      ) ||
       computed.reduce((sum, item) => sum + (item.lineTotalBani ?? 0), 0) + transportBani > MAX_BANI ||
+      standardSum + transportBani > MAX_BANI ||
       totalVolumeM3 > MAX_VOLUME_M3,
   }
 }
 
+/** Un preț standard care nu e mai mare decât prețul din ofertă nu arată nicio reducere: oferta nu pleacă așa. */
+export const LIST_PRICE_NOT_HIGHER = 'Prețul standard trebuie să fie mai mare decât prețul din ofertă.'
+
 /** Ce mai trebuie completat ca oferta să poată pleca. Listă goală = gata. */
 export const offerProblems = (input: {
-  items: readonly (Pick<ComputedLine, 'unitPriceBani' | 'lineTotalBani'> & { label: string })[]
+  items: readonly (Pick<ComputedLine, 'unitPriceBani' | 'lineTotalBani'> & { label: string; listUnitPriceBani?: number | null })[]
   delivery: DeliveryMode
   address: string | null
   deliveryCostBani: number | null
@@ -244,6 +312,9 @@ export const offerProblems = (input: {
     const row = `Rândul ${index + 1} (${item.label || 'fără descriere'})`
     if (item.unitPriceBani === null) problems.push(`${row} nu are preț.`)
     else if (item.lineTotalBani === null) problems.push(`${row} nu are dimensiunile complete pentru prețul pe m³.`)
+    else if (item.listUnitPriceBani !== null && item.listUnitPriceBani !== undefined && !hasDiscount(item)) {
+      problems.push(`${row}: ${LIST_PRICE_NOT_HIGHER.charAt(0).toLowerCase()}${LIST_PRICE_NOT_HIGHER.slice(1)}`)
+    }
   })
   if (input.delivery !== 'pickup') {
     if (input.deliveryCostBani === null) problems.push('Completează transportul (pune 0 dacă e gratuit).')
@@ -322,6 +393,14 @@ export const parseQuantity = (value: string | number | null | undefined): number
   if (!/^\d{1,9}(\.\d{1,3})?$/.test(normalized)) return null
   const number = Number(normalized)
   return number > 0 ? number : null
+}
+
+/** Reducerea în procente scrisă de om („10”, „7,5”, „12.5 %”) → număr între 0,01 și 99,99; altfel null. */
+export const parseDiscountPercent = (value: string | number | null | undefined): number | null => {
+  const text = typeof value === 'number' ? String(value) : (value ?? '').trim().replace(/\s|%/g, '').replace(',', '.')
+  if (!/^\d{1,2}(\.\d{1,2})?$/.test(text)) return null
+  const percent = Number(text)
+  return percent > 0 && percent < 100 ? percent : null
 }
 
 /** Prețul scris de om, în lei („1.450,50”, 1450.5) → bani; '' sau null = fără preț; undefined dacă nu e un preț. */

@@ -507,7 +507,7 @@ describe('listele de lucru', () => {
   })
 
   it('„Acasă”: numerele pe liste doar pentru cine vede cererile; meniul rămâne cum era', async () => {
-    expect(await homeTodo(contextFor(db, nobody))).toEqual({ ok: true, data: { requests: null, unsentEmails: null } })
+    expect(await homeTodo(contextFor(db, nobody))).toEqual({ ok: true, data: { requests: null, unsentEmails: null, stock: null, fleet: null } })
     // Emailurile care n-au plecat: doar administratorul le vede.
     expect(okData(await homeTodo(contextFor(db, vede))).unsentEmails).toBeNull()
     expect(okData(await homeTodo(contextFor(db, admin))).unsentEmails).toMatchObject({ count: expect.any(Number), missingKey: expect.any(Boolean) })

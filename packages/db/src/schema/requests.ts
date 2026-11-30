@@ -163,6 +163,11 @@ export const quoteRequestItems = pgTable(
      */
     priceBasis: text().$type<PriceBasis>().notNull().default('m3'),
     lineTotalBani: bani(),
+    /**
+     * Prețul standard, doar când oferta arată o reducere la rând (tăiat, lângă `unitPriceBani`, pe aceeași
+     * bază). Îl scrie un om; nu se ia singur din catalog (prețul intern de la „Cere ofertă” nu apare pe ofertă).
+     */
+    listUnitPriceBani: bani(),
     /** Colegul care a adăugat rândul (la telefon, după poză); gol = l-a cerut clientul. */
     addedById: text().references(() => users.id, { onDelete: 'restrict' }),
   },
@@ -176,6 +181,7 @@ export const quoteRequestItems = pgTable(
     check('quote_request_items_volume_m3_check', sql`volume_m3 >= 0`),
     check('quote_request_items_unit_price_bani_check', sql`unit_price_bani >= 0`),
     check('quote_request_items_line_total_bani_check', sql`line_total_bani >= 0`),
+    check('quote_request_items_list_unit_price_bani_check', sql`list_unit_price_bani >= 0`),
   ],
 )
 

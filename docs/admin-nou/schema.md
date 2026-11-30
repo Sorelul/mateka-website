@@ -62,7 +62,7 @@ Schema e în `packages/db/src/schema/`, scrisă cu Drizzle 0.45. Aici e lista ta
 | `brands` | Mărcile |
 | `suppliers` | Furnizorii (sursa importurilor), cu `search_text`, `version` și `name_key` (numele normalizat, unic) |
 | `products` | Produsele și cheresteaua; `published` = „Se vede pe site”, `archivedAt` = scos din vânzare |
-| `product_lengths` | Lungimile de cherestea, câte un rând (id stabil, pentru stoc) |
+| `product_lengths` | Lungimile de cherestea, câte un rând (id stabil, pentru stoc); `archivedAt` = scoasă de la produs, păstrată pentru mișcările vechi |
 | `product_slug_redirects` | Adresele vechi de produs care trimit la cel de acum |
 | `product_images` | Pozele produsului, în ordine: galeria și grila de sub descriere |
 | `customers` | Clienții |
@@ -75,7 +75,11 @@ Schema e în `packages/db/src/schema/`, scrisă cu Drizzle 0.45. Aici e lista ta
 | `quote_offer_sends` | Fiecare ofertă trimisă, cu ce a primit clientul atunci |
 | `quote_request_notes` | Notițele colegilor la cerere |
 | `quote_request_files` | Poza sau PDF-ul trimis de client |
-| `site_settings` | „Date de pe site”: un singur rând (id = 1) |
+| `site_settings` | „Date de pe site”: un singur rând (id = 1), cu datele firmei (`company*`, inclusiv capitalul social, migrarea `0011`) |
+| `stock_movements` | Mișcările de stoc: intrare, ieșire, inventar, anulare; nu se schimbă și nu se șterg |
+| `stock_minimums` | Stocul minim pe (produs, lungime) |
+| `vehicles` | Mașinile firmei (și stivuitoarele, remorcile) |
+| `vehicle_documents` | Actele mașinilor cu termen: ITP, RCA, CASCO, rovinieta, ISCIR, altele; fiecare reînnoire e un rând nou |
 | `audit_log` | Istoricul: cine ce a schimbat, la orice modul |
 | `outbox` | Emailuri și anunțuri către site, de trimis sau de reîncercat |
 | `rate_limits` | Limita de încercări a Better Auth (login, linkuri de parolă), pe IP și adresă |
@@ -278,19 +282,11 @@ Presetările de rol se copiază în `users.permissions` la salvare, deci un modu
 
 Administratorii văd tot, prin `isAdmin`. Colegii cu „altfel” nu primesc nimic: le bifează administratorul.
 
-## Loc pentru stoc și flotă
+## Stoc și mașini (valul 4)
 
-- **Stoc.** Un tabel `stock_movements`:
-  - `productId` → `products`;
-  - `productLengthId` → `product_lengths` la cherestea;
-  - `quantity`;
-  - felul mișcării: intrare / ieșire / corecție;
-  - `requestId` → `quote_requests`, opțional;
-  - notă, `createdById`, `at`.
-
-  Stocul curent e suma, sau un tabel `stock_levels` dacă trebuie citit repede. Produsele arhivate rămân, ca mișcările vechi să aibă de ce să se lege.
-- **Flotă.** `vehicles`, iar `deliveries` (`requestId` → `quote_requests`, `vehicleId`, ziua, ora) leagă o livrare de o cerere.
-- **Pentru amândouă**, drepturile cer o valoare nouă în `PERMISSION_MODULES` și migrarea de mai sus, iar istoricul o valoare nouă în `AUDIT_ENTITIES`.
+- **Stoc** (`stock.ts`). Stocul de acum e suma `stock_movements.quantity` pe (produs, lungime), cu semn: intrarea e pozitivă, ieșirea negativă, inventarul scrie diferența față de ce scria (și cât s-a numărat, `countedQuantity`), anularea e opusul unei mișcări greșite (`reversesId`, o singură dată). Cheresteaua se ține pe lungimi, în bucăți; restul produselor fără lungime, în unitatea produsului. O cheie pe (`productLengthId`, `productId`) ține lungimea legată de produsul ei. Un produs sau o lungime cu mișcări nu se șterge: produsul se scoate din vânzare, lungimea primește `archivedAt`. Stocul minim (`stock_minimums`) dă alerta de pe Acasă. Stocul nu schimbă disponibilitatea de pe site. Mișcările trimise odată dintr-un formular au același `submissionId` (migrarea `0010`), ca o reîncercare să nu le scrie de două ori.
+- **Mașini** (`fleet.ts`). `vehicles` (numărul de înmatriculare e opțional, pentru stivuitoare; `plateKey` unic printre mașinile în folosință) și `vehicle_documents`: fiecare act reînnoit e un rând nou, iar cel valabil acum e cel cu `validUntil` cel mai târziu pe (mașină, fel, `labelKey`). `closedAt` pe ultimul act oprește alerta („Nu se mai reînnoiește”). Datele sunt zile (`date`), comparate cu ziua din București. Livrările legate de cereri (`deliveries`) nu sunt încă făcute.
+- **Drepturile** `stoc` și `flota` au intrat în `PERMISSION_MODULES`, cu migrarea `0009_drepturi-stoc-masini` (de mai sus); istoricul are `stock` (stocul minim, pe produs) și `vehicle` (mașina și actele ei).
 
 ## Întrebări pentru proprietar: răspunsuri
 

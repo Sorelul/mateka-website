@@ -1,6 +1,7 @@
 /**
  * Ce arată meniul și pagina Acasă: numerele de lângă module (cererile „De sunat”) și „De făcut azi”
- * (câte cereri are fiecare listă de lucru). Fiecare număr apare doar dacă omul are voie să vadă modulul.
+ * (câte cereri are fiecare listă de lucru, ce e sub stocul minim, actele mașinilor care expiră).
+ * Fiecare parte apare doar dacă omul are voie să vadă modulul ei.
  */
 import { quoteRequests } from '@mateka/db/schema'
 import { count, eq } from 'drizzle-orm'
@@ -8,7 +9,9 @@ import { count, eq } from 'drizzle-orm'
 import { unsentEmails, type UnsentEmails } from '../outbox'
 import { isActive, isAdmin } from '../permissions'
 import { ok, requirePermission, type Result, type ServiceContext } from './context'
+import { fleetTodo, type FleetTodo } from './fleet-home'
 import { countRequestLists, WAITING_TOO_LONG_DAYS } from './requests'
+import { stockTodo, type StockTodo } from './stock-home'
 
 export type MenuBadges = {
   /** Cereri de pe site sau de la telefon la care încă nu a sunat nimeni. */
@@ -46,15 +49,22 @@ export type HomeTodo = {
    * motivul e cheia Resend lipsă. Doar pentru administrator (ceilalți primesc null): el poate verifica.
    */
   unsentEmails: UnsentEmails | null
+  /** Ce e sub stocul minim; null fără „Vede” la Stoc. */
+  stock: StockTodo | null
+  /** Actele de mașini expirate sau care expiră curând; null fără „Vede” la Mașini. */
+  fleet: FleetTodo | null
 }
 
 export const homeTodo = async (ctx: ServiceContext): Promise<Result<HomeTodo>> => {
   const unsent = ctx.actor && isActive(ctx.actor) && isAdmin(ctx.actor) ? await unsentEmails(ctx.db, ctx.now) : null
+  const [stock, fleet] = await Promise.all([stockTodo(ctx), fleetTodo(ctx)])
   const allowed = requirePermission(ctx, 'cereri', 'read')
-  if (!allowed.ok) return ok({ requests: null, unsentEmails: unsent })
+  if (!allowed.ok) return ok({ requests: null, unsentEmails: unsent, stock, fleet })
   const counts = await countRequestLists(ctx.db, { now: ctx.now })
   return ok({
     unsentEmails: unsent,
+    stock,
+    fleet,
     requests: {
       toCall: counts.sunat,
       toSendOffer: counts.oferta,

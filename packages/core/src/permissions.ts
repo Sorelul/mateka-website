@@ -54,8 +54,20 @@ export const MODULES: readonly ModuleInfo[] = [
   {
     id: 'setari',
     label: 'Date de pe site',
-    description: 'Telefoane, program, adresa, cine primește cererile pe email.',
+    description: 'Telefoane, program, adresa, datele firmei, cine primește cererile pe email.',
     actions: ['read', 'update'],
+  },
+  {
+    id: 'stoc',
+    label: 'Stoc',
+    description: 'Ce intră și ce iese din depozit, inventarul și stocul minim. „Șterge” înseamnă anularea unei mișcări greșite.',
+    actions: PERMISSION_ACTIONS,
+  },
+  {
+    id: 'flota',
+    label: 'Mașini',
+    description: 'Mașinile firmei și actele lor (ITP, RCA, CASCO, rovinieta, ISCIR).',
+    actions: PERMISSION_ACTIONS,
   },
 ]
 
@@ -100,12 +112,12 @@ export const ROLE_PRESETS: Record<TeamRole, RolePreset> = {
   vanzari: {
     label: 'Vânzări',
     shortLabel: 'Vânzări',
-    description: 'Cereri și clienți: tot, fără să șteargă. Produsele doar le vede.',
+    description: 'Cereri și clienți: tot, fără să șteargă. Produsele și stocul doar le vede.',
   },
   depozit: {
     label: 'Depozit și catalog',
     shortLabel: 'Depozit și catalog',
-    description: 'Produse, categorii, furnizori: tot. Cererile doar le vede.',
+    description: 'Produse, categorii, furnizori, stoc: tot. Cererile și mașinile doar le vede.',
   },
   vede: { label: 'Doar se uită', shortLabel: 'Doar se uită', description: 'Vede tot, nu schimbă nimic.' },
   admin: {
@@ -127,12 +139,15 @@ const PRESET_PERMISSIONS: Record<Exclude<TeamRole, 'admin' | 'altfel'>, UserPerm
     clienti: { read: true, create: true, update: true },
     produse: { read: true },
     categorii: { read: true },
+    stoc: { read: true },
   },
   depozit: {
     produse: allActions,
     categorii: allActions,
     furnizori: allActions,
     cereri: { read: true },
+    stoc: allActions,
+    flota: { read: true },
   },
   vede: Object.fromEntries(PERMISSION_MODULES.map((m) => [m, { read: true }])) as UserPermissions,
 }

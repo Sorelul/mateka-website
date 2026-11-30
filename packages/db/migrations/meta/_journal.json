@@ -57,6 +57,34 @@
       "when": 1795959763382,
       "tag": "0007_registru-copiere",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796033327350,
+      "tag": "0008_stoc-masini-reducere-firma",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796033328630,
+      "tag": "0009_drepturi-stoc-masini",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796036007796,
+      "tag": "0010_stoc-trimitere-formular",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796036145441,
+      "tag": "0011_capital-social",
+      "breakpoints": true
     }
   ]
 }

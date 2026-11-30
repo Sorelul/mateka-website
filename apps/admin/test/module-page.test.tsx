@@ -24,14 +24,25 @@ vi.mock('next/navigation', () => ({
 
 const { default: ModulePage } = await import('../src/app/(admin)/[modul]/page')
 
-const SEGMENTS = ['cereri', 'clienti', 'produse', 'categorii', 'furnizori', 'date-site', 'echipa', 'nu-exista'] as const
+const SEGMENTS = [
+  'cereri',
+  'clienti',
+  'produse',
+  'categorii',
+  'furnizori',
+  'stoc',
+  'masini',
+  'date-site',
+  'echipa',
+  'nu-exista',
+] as const
 
 /** Ce module vede fiecare presetare (restul: 404). */
 const VISIBLE: Record<TeamRole, readonly string[]> = {
-  vanzari: ['cereri', 'clienti', 'produse', 'categorii'],
-  depozit: ['cereri', 'produse', 'categorii', 'furnizori'],
-  vede: ['cereri', 'clienti', 'produse', 'categorii', 'furnizori', 'date-site'],
-  admin: ['cereri', 'clienti', 'produse', 'categorii', 'furnizori', 'date-site', 'echipa'],
+  vanzari: ['cereri', 'clienti', 'produse', 'categorii', 'stoc'],
+  depozit: ['cereri', 'produse', 'categorii', 'furnizori', 'stoc', 'masini'],
+  vede: ['cereri', 'clienti', 'produse', 'categorii', 'furnizori', 'stoc', 'masini', 'date-site'],
+  admin: ['cereri', 'clienti', 'produse', 'categorii', 'furnizori', 'stoc', 'masini', 'date-site', 'echipa'],
   altfel: [],
 }
 

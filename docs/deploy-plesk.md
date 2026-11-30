@@ -161,6 +161,16 @@ cd /var/www/vhosts/<domeniu>/mateka && NODE_ENV=production PATH=/opt/plesk/node/
 
 Sarcina citește `mateka/.env` de la rădăcină (nu vede variabilele din extensie), deci acolo trebuie să fie și `RESEND_API_KEY`, `EMAIL_FROM_*`, `STORAGE_DIR` (pentru poza atașată), `SITE_REVALIDATE_URL` și `REVALIDATE_SECRET`. Două rulări în același timp nu trimit nimic de două ori. Scrie la fiecare rulare câte a trimis; „Așteaptă cheia Resend” înseamnă că lipsește `RESEND_API_KEY`.
 
+### Ștergerea datelor vechi (sarcină programată, zilnic)
+
+Pagina de confidențialitate promite că datele se șterg singure: un client și cererile lui la 3 ani după ultima activitate (cerere, ofertă, notiță, fișier), cererile fără client la fel, amprenta IP după 30 de zile, coada de emailuri trimise și istoricul lucrurilor șterse de mână după 30 de zile. Clienții care au fișiere încărcate (contracte, facturi) nu se șterg singuri. **Sarcina trebuie să existe înainte ca pagina să fie publică.** O dată, pe domeniul principal: **Scheduled Tasks** → **Add Task** → **Run a command**, zilnic la 03:30 (`30 3 * * *`):
+
+```bash
+cd /var/www/vhosts/<domeniu>/mateka && NODE_ENV=production PATH=/opt/plesk/node/22/bin:$PATH npm run retention:cleanup
+```
+
+Citește `mateka/.env` (`DATABASE_URL`, `STORAGE_DIR`). Scrie doar numere (câți clienți, cereri, fișiere), niciodată nume sau telefoane. Iese cu eroare (sarcina apare roșie în Plesk) dacă `STORAGE_DIR` lipsește sau nu e un folder, sau dacă un fișier n-a putut fi șters de pe disc. Ca probă, fără să șteargă nimic: `npm run retention:cleanup -- --dry-run`.
+
 ## 5. Primul deploy
 
 Ordinea contează: **întâi baza și fișierele, apoi cele două `.env`, apoi primul „Deploy now”.** Acțiunile de deploy rulează `npm run db:migrate`, care pe o bază goală face tabelele, goale; peste ele copia nu se mai poate pune (vezi „Dacă deploy-ul a rulat deja”, mai jos).

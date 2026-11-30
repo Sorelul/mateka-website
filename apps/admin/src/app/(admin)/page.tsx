@@ -1,6 +1,8 @@
 import { countRo, greetingFor } from '@mateka/core/format'
+import type { FleetTodo } from '@mateka/core/services/fleet-home'
 import { homeTodo, type RequestTodo } from '@mateka/core/services/home'
-import { ArrowRight, MailWarning } from 'lucide-react'
+import type { StockTodo } from '@mateka/core/services/stock-home'
+import { ArrowRight, Car, MailWarning, Warehouse } from 'lucide-react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 
@@ -14,7 +16,7 @@ import { cn } from '@/lib/utils'
 export const metadata: Metadata = { title: 'Acasă' }
 
 /** Modulele gata în adminul nou; restul au „În lucru”. Se completează pe măsură ce intră. */
-const READY = new Set(['cereri', 'clienti', 'produse', 'categorii', 'furnizori', 'echipa', 'date-site'])
+const READY = new Set(['cereri', 'clienti', 'produse', 'categorii', 'furnizori', 'stoc', 'flota', 'echipa', 'date-site'])
 
 /** „A”, „A și B”, „A, B și C”. */
 const joinRo = (items: string[]): string =>
@@ -55,12 +57,75 @@ const todoItems = (todo: RequestTodo) => [
   },
 ]
 
+/** „De comandat”: ce a scăzut sub stocul minim. */
+function StockAlert({ stock }: { stock: StockTodo }) {
+  return (
+    <section aria-labelledby="de-comandat" className="flex flex-col gap-3 rounded-xl border border-primary/40 bg-white p-4">
+      <h2 id="de-comandat" className="flex items-center gap-2 text-lg font-bold">
+        <Warehouse aria-hidden className="size-5 text-primary" />
+        De comandat: {countRo(stock.count, 'un produs', 'produse')} sub stocul minim
+      </h2>
+      <ul className="flex flex-col gap-1.5">
+        {stock.items.map((item) => (
+          <li key={item.href + item.label}>
+            <Link href={item.href} className="flex flex-wrap items-baseline gap-x-2 text-base hover:underline">
+              <span className="font-semibold">{item.label}</span>
+              <span className="text-text-2">{item.text}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {stock.count > stock.items.length ? (
+        <Link href={stock.href} className="flex items-center gap-1 self-start font-semibold text-primary-hover hover:underline">
+          Vezi tot ce trebuie comandat ({stock.count}) <ArrowRight aria-hidden className="size-4" />
+        </Link>
+      ) : null}
+    </section>
+  )
+}
+
+/** Actele mașinilor care au expirat sau expiră în cel mult 30 de zile. */
+function FleetAlert({ fleet }: { fleet: FleetTodo }) {
+  return (
+    <section aria-labelledby="acte-masini" className="flex flex-col gap-3 rounded-xl border border-primary/40 bg-white p-4">
+      <h2 id="acte-masini" className="flex items-center gap-2 text-lg font-bold">
+        <Car aria-hidden className="size-5 text-primary" />
+        Actele mașinilor:{' '}
+        {[
+          fleet.expired > 0 ? countRo(fleet.expired, 'unul expirat', 'expirate') : null,
+          fleet.soon > 0 ? `${countRo(fleet.soon, 'unul expiră', 'expiră')} în cel mult ${fleet.soonDays} de zile` : null,
+        ]
+          .filter(Boolean)
+          .join(', ')}
+      </h2>
+      <ul className="flex flex-col gap-1.5">
+        {fleet.items.slice(0, 8).map((item) => (
+          <li key={`${item.vehicleId}-${item.paper}-${item.validUntil}`}>
+            <Link href={item.href} className="flex flex-wrap items-baseline gap-x-2 text-base hover:underline">
+              <span className="font-semibold">{item.vehicleLabel}</span>
+              <span>{item.paper}</span>
+              <span className={cn(item.state === 'expired' ? 'font-semibold text-destructive' : 'text-text-2')}>{item.text}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {fleet.count > 8 ? (
+        <Link href="/masini" className="flex items-center gap-1 self-start font-semibold text-primary-hover hover:underline">
+          Vezi toate mașinile <ArrowRight aria-hidden className="size-4" />
+        </Link>
+      ) : null}
+    </section>
+  )
+}
+
 export default async function HomePage() {
   const actor = await requireActor()
   const ctx = await serviceContext()
   const result = await homeTodo(ctx)
   const todo = result.ok ? result.data.requests : null
   const unsent = result.ok ? result.data.unsentEmails : null
+  const stock = result.ok ? result.data.stock : null
+  const fleet = result.ok ? result.data.fleet : null
   const firstName = actor.name.trim().split(/\s+/)[0] || actor.name
   const modules = visibleModules(actor)
   const readyLabels = modules.filter((module) => READY.has(module.id)).map((module) => module.label)
@@ -118,7 +183,7 @@ export default async function HomePage() {
             ))}
           </ul>
         </section>
-      ) : (
+      ) : stock || fleet ? null : (
         <Card>
           <CardHeader>
             <CardTitle>De făcut azi</CardTitle>
@@ -126,6 +191,9 @@ export default async function HomePage() {
           </CardHeader>
         </Card>
       )}
+
+      {stock && stock.count > 0 ? <StockAlert stock={stock} /> : null}
+      {fleet && fleet.count > 0 ? <FleetAlert fleet={fleet} /> : null}
 
       {readyLabels.length > 0 && unfinished > 0 ? (
         <p className="text-base text-text-2">

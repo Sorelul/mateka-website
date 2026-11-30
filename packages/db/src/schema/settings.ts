@@ -26,6 +26,18 @@ export const siteSettings = pgTable(
     facebookUrl: text(),
     instagramUrl: text(),
 
+    // Firma: subsolul site-ului, paginile legale, oferta (PDF)
+    /** Numele din registru: „MATEKA PRO DISTRIBUTION SRL”. */
+    companyName: text(),
+    /** Codul fiscal, cu RO la plătitorii de TVA: „RO33266263”. */
+    companyCif: text(),
+    /** Numărul de la Registrul Comerțului: „J2014000218361”. */
+    companyRegCom: text(),
+    /** Sediul social din registru; poate fi altul decât `address` (depozitul). */
+    companyRegisteredAddress: text(),
+    /** Capitalul social, cum se scrie pe oferte și pe site: „200 lei”. */
+    companyShareCapital: text(),
+
     // Texte
     /** „în 2 ore lucrătoare”. */
     responseTime: text(),

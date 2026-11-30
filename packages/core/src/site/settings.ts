@@ -1,8 +1,8 @@
 /**
- * „Date de pe site” pentru site-ul public: doar ce apare în pagini (contact, program, texte).
- * Fără câmpurile interne: cine primește cererile (`quoteNotificationEmails`), confirmarea pentru
- * client (`sendClientConfirmation`), cine a schimbat și versiunea. Câmpurile goale devin null,
- * iar fără rândul 1 (bază nouă, încă necompletată) totul e gol.
+ * „Date de pe site” pentru site-ul public: doar ce apare în pagini (contact, program, texte, datele
+ * firmei din subsol și din paginile legale). Fără câmpurile interne: cine primește cererile
+ * (`quoteNotificationEmails`), confirmarea pentru client (`sendClientConfirmation`), cine a schimbat și
+ * versiunea. Câmpurile goale devin null, iar fără rândul 1 (bază nouă, încă necompletată) totul e gol.
  * Doar pe server.
  */
 import type { DbOrTx } from '@mateka/db'
@@ -24,6 +24,16 @@ export type PublicSiteSettings = {
   responseTime: string | null
   onOrderLeadTime: string | null
   deliveryInfo: string | null
+  /** Numele din registru: „MATEKA PRO DISTRIBUTION SRL”. */
+  companyName: string | null
+  /** Codul fiscal: „RO33266263”. */
+  companyCif: string | null
+  /** Registrul Comerțului: „J2014000218361”. */
+  companyRegCom: string | null
+  /** Sediul social; poate fi altul decât `address` (depozitul). */
+  companyRegisteredAddress: string | null
+  /** Capitalul social: „200 lei”. */
+  companyShareCapital: string | null
 }
 
 export const EMPTY_PUBLIC_SETTINGS: PublicSiteSettings = {
@@ -39,6 +49,11 @@ export const EMPTY_PUBLIC_SETTINGS: PublicSiteSettings = {
   responseTime: null,
   onOrderLeadTime: null,
   deliveryInfo: null,
+  companyName: null,
+  companyCif: null,
+  companyRegCom: null,
+  companyRegisteredAddress: null,
+  companyShareCapital: null,
 }
 
 const blank = (value: string | null | undefined): string | null => (value && value.trim() ? value : null)
@@ -59,6 +74,11 @@ export const getPublicSiteSettings = async (db: DbOrTx): Promise<PublicSiteSetti
       responseTime: siteSettings.responseTime,
       onOrderLeadTime: siteSettings.onOrderLeadTime,
       deliveryInfo: siteSettings.deliveryInfo,
+      companyName: siteSettings.companyName,
+      companyCif: siteSettings.companyCif,
+      companyRegCom: siteSettings.companyRegCom,
+      companyRegisteredAddress: siteSettings.companyRegisteredAddress,
+      companyShareCapital: siteSettings.companyShareCapital,
     })
     .from(siteSettings)
     .where(eq(siteSettings.id, 1))
@@ -78,5 +98,10 @@ export const getPublicSiteSettings = async (db: DbOrTx): Promise<PublicSiteSetti
     responseTime: blank(row.responseTime),
     onOrderLeadTime: blank(row.onOrderLeadTime),
     deliveryInfo: blank(row.deliveryInfo),
+    companyName: blank(row.companyName),
+    companyCif: blank(row.companyCif),
+    companyRegCom: blank(row.companyRegCom),
+    companyRegisteredAddress: blank(row.companyRegisteredAddress),
+    companyShareCapital: blank(row.companyShareCapital),
   }
 }

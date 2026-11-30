@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "admin:create": "tsx scripts/create-admin.ts",
     "outbox:drain": "tsx scripts/outbox-drain.ts",
+    "retention:cleanup": "tsx scripts/retention-cleanup.ts",
     "test": "vitest run"
   },
   "dependencies": {

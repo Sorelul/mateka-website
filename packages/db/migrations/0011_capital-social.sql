@@ -1,0 +1,1 @@
+ALTER TABLE "site_settings" ADD COLUMN "company_share_capital" text;

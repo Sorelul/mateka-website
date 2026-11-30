@@ -21,7 +21,10 @@
     "./services/*": "./src/services/*.ts",
     "./forms/*": "./src/forms/*.ts",
     "./site/*": "./src/site/*.ts",
-    "./html": "./src/html.ts"
+    "./pdf/*": "./src/pdf/*.ts",
+    "./assets/*": "./assets/*",
+    "./html": "./src/html.ts",
+    "./retention": "./src/retention.ts"
   },
   "scripts": {
     "test": "vitest run",
@@ -30,6 +33,7 @@
   "dependencies": {
     "@mateka/db": "*",
     "drizzle-orm": "0.45.2",
+    "pdfkit": "0.20.2",
     "resend": "6.39.0",
     "sanitize-html": "2.18.2",
     "sharp": "0.35.4",
@@ -37,6 +41,7 @@
   },
   "devDependencies": {
     "@types/node": "22.19.9",
+    "@types/pdfkit": "0.17.7",
     "@types/pg": "8.20.0",
     "@types/sanitize-html": "2.16.2",
     "pg": "8.20.0",

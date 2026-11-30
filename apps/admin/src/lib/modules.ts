@@ -5,6 +5,7 @@
  */
 import { can, isAdmin, type PermissionModule, type PermissionSubject } from '@mateka/core/permissions'
 import {
+  Car,
   Folder,
   House,
   Inbox,
@@ -13,6 +14,7 @@ import {
   SlidersHorizontal,
   Truck,
   Users,
+  Warehouse,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -83,6 +85,24 @@ export const ADMIN_MODULES: readonly AdminModule[] = [
     group: 'Catalog',
     permission: 'furnizori',
     description: 'De la cine vin produsele.',
+  },
+  {
+    id: 'stoc',
+    label: 'Stoc',
+    href: '/stoc',
+    icon: Warehouse,
+    group: 'Catalog',
+    permission: 'stoc',
+    description: 'Ce intră și ce iese din depozit, inventarul și ce trebuie comandat.',
+  },
+  {
+    id: 'flota',
+    label: 'Mașini',
+    href: '/masini',
+    icon: Car,
+    group: 'Firma',
+    permission: 'flota',
+    description: 'Mașinile firmei și actele lor: ITP, RCA, CASCO, rovinieta, cu alertă înainte să expire.',
   },
   {
     id: 'date-site',

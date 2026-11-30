@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 
 import { updateContactAction } from '../actions'
-import { EMPTY_DRAFTS, liveQuote, mergeContactEdits, ordinalRequest, settleContactEdits, type OfferDrafts } from '../lib'
+import { EMPTY_DRAFTS, hasLineDrafts, liveQuote, mergeContactEdits, ordinalRequest, settleContactEdits, type OfferDrafts } from '../lib'
 import { CustomerCard, type ContactValues } from './customer-card'
 import { DeleteRequestButton } from './delete-request-button'
 import { DeliveryCard } from './delivery-card'
@@ -30,7 +30,13 @@ import { NotesCard } from './notes-card'
 import { OfferCard } from './offer-card'
 import { StageBar } from './stage-bar'
 
-export type RequestRights = { update: boolean; delete: boolean; seesCustomers: boolean }
+export type RequestRights = {
+  update: boolean
+  delete: boolean
+  seesCustomers: boolean
+  /** Poate scădea marfa din stoc („Adaugă” la Stoc): linkul „Scade marfa din stoc”. */
+  stockOut?: boolean
+}
 
 const SaveIndicator = ({ status }: { status: SaveStatus }) => {
   if (status === 'saving') {
@@ -94,12 +100,10 @@ export const RequestWorkspace = ({
     address: request.address,
     deliveryCostBani: live.deliveryCostBani,
   })
-  // Orice e scris și nesalvat: prețuri, cantități, felul prețului, transportul, livrarea (aici), plus ce
-  // țin căsuțele lor (adresa, zilele, mesajul, notița, formularul de contact: `editor.dirtyKeys`).
+  // Orice e scris și nesalvat: prețuri, prețuri standard, cantități, felul prețului, transportul, livrarea
+  // (aici), plus ce țin căsuțele lor (adresa, zilele, mesajul, notița, contactul: `editor.dirtyKeys`).
   const pendingDrafts =
-    Object.keys(drafts.prices).length > 0 ||
-    Object.keys(drafts.quantities).length > 0 ||
-    Object.keys(drafts.bases).length > 0 ||
+    hasLineDrafts(drafts) ||
     drafts.deliveryCost !== undefined ||
     drafts.delivery !== undefined ||
     editor.dirtyKeys.length > 0
@@ -217,7 +221,9 @@ export const RequestWorkspace = ({
 
           <aside className="flex min-w-0 flex-col gap-5" aria-label="Oferta, clientul, poza și notițele">
             <OfferCard
+              requestId={request.id}
               totalBani={live.offerTotalBani}
+              discount={live.discount}
               transportBani={live.transportBani}
               delivery={live.delivery}
               validDays={request.offer.validDays}
@@ -250,7 +256,17 @@ export const RequestWorkspace = ({
         <Card>
           <CardContent className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-[15px] text-muted-foreground">Cererea #{request.id}</p>
-            <DeleteRequestButton name={request.name} canDelete={rights.delete} />
+            <div className="flex flex-wrap items-center gap-3">
+              {rights.stockOut && request.items.length > 0 ? (
+                <Link
+                  href={`/stoc/iesire?cerere=${request.id}`}
+                  className="text-[15px] font-semibold text-primary-hover hover:underline"
+                >
+                  Scade marfa din stoc
+                </Link>
+              ) : null}
+              <DeleteRequestButton name={request.name} canDelete={rights.delete} />
+            </div>
           </CardContent>
         </Card>
 

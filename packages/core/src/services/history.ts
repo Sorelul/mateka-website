@@ -78,6 +78,9 @@ const FIELDS: Record<string, Formatter> = {
   },
   saleMode: { label: 'Ce vede clientul', format: labelFrom(SALE_MODE_LABELS) },
   priceBani: { label: 'Prețul', format: (value) => (typeof value === 'number' ? formatLei(value) : null) },
+  // Rândurile unei cereri: prețul din ofertă și prețul standard (tăiat, la reducere).
+  unitPriceBani: { label: 'Prețul', format: (value) => (typeof value === 'number' ? formatLei(value) : null) },
+  listUnitPriceBani: { label: 'Prețul standard', format: (value) => (typeof value === 'number' ? formatLei(value) : null) },
   priceUnit: { label: 'Unitatea prețului', format: labelFrom(PRICE_UNIT_LABELS) },
   priceNote: { label: 'Nota de la preț' },
   availability: {
@@ -139,6 +142,8 @@ export const HISTORY_ACCESS: Record<AuditEntity, PermissionModule | 'admin'> = {
   quote_request: 'cereri',
   site_settings: 'setari',
   user: 'admin',
+  stock: 'stoc',
+  vehicle: 'flota',
 }
 
 export type HistoryQuery = {

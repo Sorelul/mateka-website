@@ -5,6 +5,8 @@ import { JsonLd } from '@/components/site/JsonLd'
 import { getPhones, getSiteSettings } from '@/lib/site'
 import { breadcrumbJsonLd, businessJsonLd } from '@/lib/structured-data'
 
+import { CompanyDetails } from './CompanyDetails'
+
 // Plasa de siguranță: cel mult 5 minute vechi, chiar dacă anunțul adminului a ajuns la alt proces (CACHE_SECONDS).
 export const revalidate = 300
 
@@ -27,6 +29,7 @@ export default async function ContactPage() {
         ])}
       />
       <ContactSection settings={settings} phones={phones} headingLevel="h1" title="Contact" />
+      <CompanyDetails settings={settings} />
     </>
   )
 }

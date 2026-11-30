@@ -7,6 +7,7 @@
  */
 import {
   emptySiteSettingsForm,
+  missingCompanyFields,
   SETTINGS_CONFLICT,
   SETTINGS_LIMITS,
   siteSettingsFormSchema,
@@ -16,7 +17,7 @@ import type { ServiceError } from '@mateka/core/services/context'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { CircleAlert, Plus, RefreshCw, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { useFieldArray, useForm, type FieldPath } from 'react-hook-form'
+import { useFieldArray, useForm, useWatch, type FieldPath } from 'react-hook-form'
 import { toast } from 'sonner'
 
 import { Alert } from '@/components/ui/alert'
@@ -59,6 +60,17 @@ export const SettingsForm = ({ initial, version: initialVersion, canUpdate }: Pr
   const phones = useFieldArray({ control: form.control, name: 'phones' })
   const hours = useFieldArray({ control: form.control, name: 'openingHours' })
   const emails = useFieldArray({ control: form.control, name: 'quoteNotificationEmails' })
+  // Ce lipsește din datele firmei, pe măsură ce omul scrie (avertismentul din secțiune).
+  const companyValues = useWatch({
+    control: form.control,
+    name: ['companyName', 'companyCif', 'companyRegCom', 'companyRegisteredAddress'],
+  })
+  const missingCompany = missingCompanyFields({
+    companyName: companyValues[0],
+    companyCif: companyValues[1],
+    companyRegCom: companyValues[2],
+    companyRegisteredAddress: companyValues[3],
+  })
 
   const showError = ({ code, message, fields }: ServiceError) => {
     if (code === 'conflict' && message === SETTINGS_CONFLICT) {
@@ -84,15 +96,31 @@ export const SettingsForm = ({ initial, version: initialVersion, canUpdate }: Pr
   })
 
   const text = (
-    name: 'whatsapp' | 'email' | 'address' | 'mapsUrl' | 'wazeUrl' | 'facebookUrl' | 'instagramUrl' | 'responseTime' | 'onOrderLeadTime',
+    name:
+      | 'whatsapp'
+      | 'email'
+      | 'address'
+      | 'mapsUrl'
+      | 'wazeUrl'
+      | 'facebookUrl'
+      | 'instagramUrl'
+      | 'responseTime'
+      | 'onOrderLeadTime'
+      | 'companyName'
+      | 'companyCif'
+      | 'companyRegCom'
+      | 'companyRegisteredAddress'
+      | 'companyShareCapital',
     label: string,
-    options: { hint?: string; placeholder?: string; inputMode?: 'tel' | 'email' | 'url' } = {},
+    options: { hint?: string; placeholder?: string; inputMode?: 'tel' | 'email' | 'url'; capitals?: boolean } = {},
   ) => (
     <Field id={name} label={label} hint={options.hint} error={errors[name]?.message} optional>
       <Input
         id={name}
         placeholder={options.placeholder}
         inputMode={options.inputMode}
+        autoCapitalize={options.capitals ? 'characters' : undefined}
+        spellCheck={options.capitals ? false : undefined}
         autoComplete="off"
         aria-invalid={Boolean(errors[name])}
         aria-describedby={describedBy(name, { hint: options.hint, error: errors[name] })}
@@ -189,7 +217,10 @@ export const SettingsForm = ({ initial, version: initialVersion, canUpdate }: Pr
         </Section>
 
         <Section title="Adresa și program">
-          {text('address', 'Adresa', { placeholder: 'Str. Taberei 47, Tulcea' })}
+          {text('address', 'Adresa', {
+            placeholder: 'Str. Taberei 47, Tulcea',
+            hint: 'Unde vin clienții (depozitul). Sediul social se scrie mai jos, la Datele firmei.',
+          })}
           <div className="flex flex-col gap-3">
             <p className="text-base font-semibold">Programul</p>
             <p className="-mt-2 text-[15px] text-muted-foreground">Câte un rând. Primul apare sus, în antetul site-ului.</p>
@@ -255,6 +286,41 @@ export const SettingsForm = ({ initial, version: initialVersion, canUpdate }: Pr
           <div className="grid gap-5 sm:grid-cols-2">
             {text('facebookUrl', 'Pagina de Facebook', { placeholder: 'facebook.com/…', inputMode: 'url' })}
             {text('instagramUrl', 'Contul de Instagram', { placeholder: 'instagram.com/…', inputMode: 'url' })}
+          </div>
+        </Section>
+
+        <Section
+          title="Datele firmei"
+          description="Apar jos pe fiecare pagină a site-ului, la contact, în paginile cu termeni și confidențialitate și pe oferta în PDF. Le găsești pe certificatul de înregistrare sau pe site-ul ANAF."
+        >
+          {missingCompany.length > 0 ? (
+            <Alert variant="warning">
+              <CircleAlert aria-hidden />
+              <p>
+                Lipsește {missingCompany.join(', ')}. Fără ele, subsolul site-ului și paginile legale nu au datele
+                firmei.
+              </p>
+            </Alert>
+          ) : null}
+          {text('companyName', 'Numele firmei', { placeholder: 'MATEKA PRO DISTRIBUTION SRL' })}
+          <div className="grid gap-5 sm:grid-cols-2">
+            {text('companyCif', 'Cod fiscal (CIF)', {
+              placeholder: 'RO33266263',
+              hint: 'Cu RO în față dacă firma plătește TVA.',
+              capitals: true,
+            })}
+            {text('companyRegCom', 'Nr. Registrul Comerțului', {
+              placeholder: 'J2014000218361',
+              hint: 'Forma nouă sau cea veche (J36/218/2014).',
+              capitals: true,
+            })}
+          </div>
+          {text('companyRegisteredAddress', 'Sediul social', {
+            placeholder: 'Str. Taberei nr. 47, Mun. Tulcea, jud. Tulcea',
+            hint: 'Adresa din certificat. Poate fi alta decât adresa depozitului.',
+          })}
+          <div className="grid gap-5 sm:grid-cols-2">
+            {text('companyShareCapital', 'Capital social', { placeholder: '200 lei' })}
           </div>
         </Section>
 

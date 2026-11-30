@@ -13,7 +13,7 @@ export type { PublicSiteSettings } from '@mateka/core/site/settings'
  * „Date de pe site” din baza nouă, fără câmpurile interne (cine primește cererile, confirmarea pentru
  * client). Eticheta `site-settings` o trimite adminul după salvare.
  */
-const cachedSettings = unstable_cache(() => getPublicSiteSettings(siteDb()), ['site-settings-v1'], {
+const cachedSettings = unstable_cache(() => getPublicSiteSettings(siteDb()), ['site-settings-v2'], {
   tags: [CACHE_TAGS.settings],
   revalidate: CACHE_SECONDS,
 })

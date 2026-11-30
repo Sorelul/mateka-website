@@ -11,7 +11,7 @@ import type { DeliveryMode, OfferSendContent, OfferSendItem, PriceUnit, QuoteIte
 
 import { button, COLOR, escapeHtml, FONT, layout, paragraph, title } from '../email'
 import { countRo, formatLei, formatNumber, formatVolume, TIME_ZONE } from '../format'
-import { DELIVERY_LABELS, formatLineVolume, linePriceUnitLabel } from '../forms/requests'
+import { DELIVERY_LABELS, discountTotals, formatLineVolume, hasDiscount, linePriceUnitLabel } from '../forms/requests'
 import { normalizePhone, toE164 } from '../search'
 
 export type QuoteEmail = { subject: string; html: string; text: string }
@@ -345,12 +345,41 @@ export type OfferMessages = {
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-/** „20 buc. (0,300 m³) × 1.800,00 lei/m³”, „2 × 45,00 lei/sac”. */
-const offerLineDetail = (item: OfferSendItem): string => {
-  const price = `${formatLei(item.unitPriceBani)}/${linePriceUnitLabel(item)}`
+/**
+ * Cum se arată prețul standard lângă cel plătit, la un rând cu reducere: în HTML tăiat (`<s>`), pe WhatsApp
+ * tăiat (`~…~`), în textul simplu al emailului „(în loc de …)”. Primește textele gata scrise (și escapate,
+ * în HTML).
+ */
+type StrikeStyle = (standard: string, price: string) => string
+
+const strikeHtml: StrikeStyle = (standard, price) => `<s style="color:${COLOR.muted}">${standard}</s> ${price}`
+const strikeWhatsapp: StrikeStyle = (standard, price) => `~${standard}~ ${price}`
+const strikeText: StrikeStyle = (standard, price) => `${price} (în loc de ${standard})`
+
+/** Valorile standard ale rândului, doar dacă arată o reducere (trimiterile vechi nu le au). */
+const discountOf = (item: OfferSendItem): { unit: number; total: number } | null =>
+  hasDiscount(item) && item.listLineTotalBani !== null && item.listLineTotalBani !== undefined
+    ? { unit: item.listUnitPriceBani!, total: item.listLineTotalBani }
+    : null
+
+/**
+ * „20 buc. (0,300 m³) × 1.800,00 lei/m³”, „2 × 45,00 lei/sac”; cu reducere, și prețul standard
+ * (`strike`). `escape` se aplică textelor înainte de `strike` (HTML).
+ */
+const offerLineDetail = (item: OfferSendItem, strike: StrikeStyle, escape: (value: string) => string = (value) => value): string => {
+  const unit = linePriceUnitLabel(item)
+  const discount = discountOf(item)
+  const charged = escape(`${formatLei(item.unitPriceBani)}/${unit}`)
+  const price = discount ? strike(escape(`${formatLei(discount.unit)}/${unit}`), charged) : charged
   return item.kind === 'lumber'
-    ? `${formatNumber(item.quantity)} buc.${item.volumeM3 ? ` (${formatLineVolume(item.volumeM3)})` : ''} × ${price}`
-    : `${formatNumber(item.quantity)} × ${price}`
+    ? `${escape(`${formatNumber(item.quantity)} buc.${item.volumeM3 ? ` (${formatLineVolume(item.volumeM3)})` : ''}`)} × ${price}`
+    : `${escape(formatNumber(item.quantity))} × ${price}`
+}
+
+/** Valoarea rândului; cu reducere, și valoarea la prețul standard (`strike`). */
+const offerLineValue = (item: OfferSendItem, strike: StrikeStyle): string => {
+  const discount = discountOf(item)
+  return discount ? strike(formatLei(discount.total), formatLei(item.lineTotalBani)) : formatLei(item.lineTotalBani)
 }
 
 export const offerMessages = ({ name, content, totalBani, settings, siteUrl, now }: OfferMessageInput): OfferMessages => {
@@ -360,6 +389,9 @@ export const offerMessages = ({ name, content, totalBani, settings, siteUrl, now
   const phones = sitePhones(settings)
   const note = content.note?.trim() || ''
   const address = settings.address || DEFAULT_ADDRESS
+  // Transportul nu are reducere: economia e doar din rânduri.
+  const { discountBani } = discountTotals(content.items)
+  const savingsText = discountBani > 0 ? `Economisești ${formatLei(discountBani)}.` : ''
 
   const subject = `Oferta ta de la Mateka Pro Distribution · ${formatLei(totalBani)}`
   const transportValue = transport ? formatLei(transport) : 'gratuit'
@@ -380,15 +412,21 @@ export const offerMessages = ({ name, content, totalBani, settings, siteUrl, now
   const muted = (value: string) => `<br><span style="color:${COLOR.muted};font-size:13px">${value}</span>`
   const valueCell = (value: string, style = '') => cell(value, `text-align:right;white-space:nowrap;vertical-align:top;${style}`)
   const rows = content.items
-    .map((item) => `<tr>${cell(escapeHtml(item.label) + muted(escapeHtml(offerLineDetail(item))))}${valueCell(formatLei(item.lineTotalBani))}</tr>`)
+    .map(
+      (item) =>
+        `<tr>${cell(escapeHtml(item.label) + muted(offerLineDetail(item, strikeHtml, escapeHtml)))}${valueCell(offerLineValue(item, strikeHtml))}</tr>`,
+    )
     .join('')
   const transportRow = hasTransport ? `<tr>${cell('Transport')}${valueCell(transportValue)}</tr>` : ''
-  const totalRow = `<tr>${cell('<strong>Total, cu TVA</strong>', 'border-bottom:0;font-size:17px')}${valueCell(`<strong>${formatLei(totalBani)}</strong>`, 'border-bottom:0;font-size:17px')}</tr>`
+  const totalRow = `<tr>${cell('<strong>Total, cu TVA</strong>', `${savingsText ? '' : 'border-bottom:0;'}font-size:17px`)}${valueCell(`<strong>${formatLei(totalBani)}</strong>`, `${savingsText ? '' : 'border-bottom:0;'}font-size:17px`)}</tr>`
+  const savingsRow = savingsText
+    ? `<tr>${cell(`<strong>${escapeHtml(savingsText)}</strong>`, `border-bottom:0;color:${COLOR.accent}`)}${cell('', 'border-bottom:0')}</tr>`
+    : ''
 
   const body = [
     title(`Oferta pentru ${escapeHtml(name)}`),
     paragraph('Îți mulțumim pentru cerere. Mai jos sunt prețurile pentru lista ta; toate includ TVA.'),
-    table(headCell('Produs') + headCell('Valoare', 'text-align:right'), rows + transportRow + totalRow),
+    table(headCell('Produs') + headCell('Valoare', 'text-align:right'), rows + transportRow + totalRow + savingsRow),
     note ? paragraph(withBreaks(note), `padding:12px 14px;background:${COLOR.paper};border-radius:6px`) : '',
     paragraph(`<strong>${escapeHtml(deliveryText)}</strong>`),
     validText ? paragraph(escapeHtml(validText)) : '',
@@ -396,15 +434,16 @@ export const offerMessages = ({ name, content, totalBani, settings, siteUrl, now
   ].join('')
   const footer = clientFooterHtml(settings, siteUrl, 'Primești acest email pentru că ai cerut o ofertă de la noi.')
 
-  // ——— Text simplu (email) și WhatsApp: aceleași rânduri ———
-  const lines = (bold: (value: string) => string, orderText: string): string =>
+  // ——— Text simplu (email) și WhatsApp: aceleași rânduri; prețul standard tăiat doar pe WhatsApp ———
+  const lines = (bold: (value: string) => string, strike: StrikeStyle, orderText: string): string =>
     [
       `Bună ziua, ${name}! Oferta Mateka Pro Distribution pentru lista ta:`,
       '',
-      ...content.items.map((item) => `• ${item.label}: ${offerLineDetail(item)} = ${formatLei(item.lineTotalBani)}`),
+      ...content.items.map((item) => `• ${item.label}: ${offerLineDetail(item, strike)} = ${offerLineValue(item, strike)}`),
       ...(hasTransport ? [`Transport: ${transportValue}`] : []),
       '',
       bold(`Total: ${formatLei(totalBani)} (cu TVA)`),
+      ...(savingsText ? [savingsText] : []),
       '',
       ...(note ? [note, ''] : []),
       deliveryText,
@@ -415,8 +454,8 @@ export const offerMessages = ({ name, content, totalBani, settings, siteUrl, now
   return {
     subject,
     html: layout(subject, body, footer),
-    text: `${lines((value) => value, emailOrderText)}\n\nMateka Pro Distribution · ${address} · ${siteUrl}`,
-    whatsappText: lines((value) => `*${value}*`, whatsappOrderText),
+    text: `${lines((value) => value, strikeText, emailOrderText)}\n\nMateka Pro Distribution · ${address} · ${siteUrl}`,
+    whatsappText: lines((value) => `*${value}*`, strikeWhatsapp, whatsappOrderText),
     validUntil,
   }
 }

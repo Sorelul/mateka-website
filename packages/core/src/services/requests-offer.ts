@@ -9,14 +9,16 @@
  *   nimic scris.
  * - Pe WhatsApp se deschide `wa.me` cu textul ofertei; trimiterea se notează când omul apasă „Am trimis”,
  *   tot după versiunea văzută.
+ * - PDF-ul ofertei (`@mateka/core/pdf/offer`): previzualizarea din oferta în lucru, fiecare trimitere din
+ *   instantaneul ei, iar emailul îl are atașat (aceiași octeți la o reîncercare din aceeași zi).
  * Calculele vin din forms/requests (`computeQuote`), textele din requests-emails. Doar pe server.
  */
 import { createHash } from 'node:crypto'
 
-import type { Tx } from '@mateka/db'
+import type { DbOrTx, Tx } from '@mateka/db'
 import { quoteOfferSends, quoteRequests } from '@mateka/db/schema'
-import type { OfferChannel, OfferSendContent } from '@mateka/db/values'
-import { eq } from 'drizzle-orm'
+import type { OfferChannel, OfferClient, OfferCompany, OfferSendContent } from '@mateka/db/values'
+import { and, count, eq, lte } from 'drizzle-orm'
 import { z } from 'zod'
 
 import { writeAudit } from '../audit'
@@ -24,6 +26,7 @@ import { sendEmail } from '../email'
 import { countRo, formatLei } from '../format'
 import { chargedTransportBani, computeQuote, offerProblems } from '../forms/requests'
 import type { EmailSender } from '../outbox'
+import { offerPdfFileName, renderOfferPdf } from '../pdf/offer'
 import {
   idSchema,
   invalid,
@@ -39,6 +42,7 @@ import {
   bumpRequestVersion,
   inTransaction,
   loadItems,
+  loadOfferCompany,
   loadRequestSettings,
   lockRequest,
   REQUEST_BAD_REFERENCE,
@@ -61,30 +65,54 @@ export const EMAIL_MAYBE_SENT =
   'Nu știm sigur dacă emailul a plecat: serverul de emailuri n-a răspuns la timp. Întreabă clientul (sau uită-te mai târziu în istoric) înainte să-l trimiți din nou sau pe WhatsApp. Dacă îl retrimiți cu aceeași ofertă, nu pleacă de două ori.'
 
 /**
+ * Resend a refuzat cheia (409 `invalid_idempotent_request`): aceeași ofertă a mai ajuns la el în ultimele 24
+ * de ore, dar acum emailul e altul (după miezul nopții, cu altă dată; după o schimbare a datelor firmei sau
+ * a numelui clientului). Poate a plecat prima dată; nu o trimitem a doua oară, deci omul află ce e de făcut.
+ */
+export const EMAIL_SENT_EARLIER =
+  'Oferta asta a mai fost trimisă (sau încercată) pe email în ultimele 24 de ore, iar de atunci s-a schimbat ceva în email (data, datele firmei sau numele clientului). Ca să nu primească clientul două emailuri, nu o mai trimitem pe email acum. Întreabă clientul dacă a primit-o; dacă nu, trimite-o pe WhatsApp (cu „Descarcă PDF”) sau pe email de mâine.'
+
+/**
  * După eroarea asta nu știm ce s-a întâmplat (nu un „nu” clar de la Resend): fără cod HTTP (timp depășit,
- * rețea), un 5xx la ei, sau o eroare fără cod care arată a rețea.
+ * rețea), un 5xx la ei, sau o eroare fără cod care arată a rețea. Plus 409: cheia de idempotență a mai
+ * fost folosită, cu alt conținut (`invalid_idempotent_request`, vezi `EMAIL_SENT_EARLIER`) sau chiar acum
+ * (`concurrent_idempotent_requests`). Adică o ofertă cu aceeași cheie a ajuns deja la Resend și poate a
+ * plecat: nu-i spunem omului că n-a plecat.
  */
 const outcomeUnknown = (error: unknown): boolean => {
   const status = (error as { statusCode?: unknown })?.statusCode
+  if (status === 409) return true
   if (typeof status === 'number') return status >= 500
   if (status === null) return true
   const message = error instanceof Error ? error.message : String(error)
   return /Unable to fetch data|Internal server error|abort|timeout|timed out|network|fetch failed/i.test(message)
 }
 
+/** Ce i se spune omului când emailul nu s-a confirmat. */
+const emailFailureMessage = (error: unknown): string => {
+  const { statusCode, resendName } = (error ?? {}) as { statusCode?: unknown; resendName?: unknown }
+  if (statusCode === 409 && resendName === 'invalid_idempotent_request') return EMAIL_SENT_EARLIER
+  return outcomeUnknown(error) ? EMAIL_MAYBE_SENT : EMAIL_FAILED
+}
+
 /**
  * Cheia pentru Resend: aceeași ofertă nu pleacă de două ori în 24 de ore, chiar dacă primul răspuns s-a
- * pierdut. Se face din ce primește clientul (destinatar, adresa de răspuns, rândurile, totalul, mesajul,
- * zilele), nu din HTML-ul scris (în el e data de azi, care se schimbă la miezul nopții). O notiță (versiune
- * nouă) nu schimbă cheia; o retrimitere confirmată, după o trimitere reușită, da (`offerSentAt` e altul).
+ * pierdut. Se face din ce primește clientul (destinatar, adresa de răspuns, rândurile cu prețurile standard,
+ * totalul, mesajul, zilele), nu din HTML-ul scris (în el e data de azi, care se schimbă la miezul nopții).
+ * Fără datele firmei (`content.company`) și ale clientului (`content.client`): o schimbare în „Date de pe
+ * site” sau la numele clientului între două încercări nu face din aceeași ofertă una nouă (destinatarul e
+ * oricum în cheie). O notiță (versiune nouă) nu schimbă cheia; o retrimitere confirmată, după o
+ * trimitere reușită, da (`offerSentAt` e altul). Resend: aceeași cheie cu alt conținut dă 409 (vezi
+ * `outcomeUnknown`), aceeași cheie cu același conținut dă răspunsul de prima dată, fără al doilea email.
  */
 export const offerIdempotencyKey = (
   requestId: number,
   offer: { to: string[]; replyTo: string | null; content: OfferSendContent; totalBani: number },
   lastSentAt: Date | null,
 ): string => {
+  const { company: _company, client: _client, ...content } = offer.content
   const hash = createHash('sha256')
-    .update(JSON.stringify([offer.to, offer.replyTo, offer.content, offer.totalBani]))
+    .update(JSON.stringify([offer.to, offer.replyTo, content, offer.totalBani]))
     .digest('hex')
     .slice(0, 32)
   return `oferta-${requestId}-${hash}-${lastSentAt?.getTime() ?? 0}`
@@ -125,11 +153,22 @@ export type OfferOptions = {
   siteUrl?: string
 }
 
-/** Oferta din datele de acum ale cererii, sau ce mai lipsește. */
+/** Clientul, din contactul de acum al cererii (un telefon gol = null). */
+const requestClient = (request: Pick<RequestRow, 'name' | 'phone' | 'email'>): OfferClient => ({
+  name: request.name,
+  phone: request.phone || null,
+  email: request.email,
+})
+
+/**
+ * Oferta din datele de acum ale cererii (cu firma din „Date de pe site” și clientul din contactul cererii),
+ * sau ce mai lipsește.
+ */
 export const buildOffer = (
   request: RequestRow,
   items: readonly RequestItemRow[],
   settings: RequestSettings,
+  company: OfferCompany,
   siteUrl: string,
   now: Date,
 ): { problems: string[]; offer: BuiltOffer | null } => {
@@ -155,12 +194,17 @@ export const buildOffer = (
       priceBasis: item.priceBasis,
       unitPriceBani: item.unitPriceBani!,
       lineTotalBani: item.lineTotalBani!,
+      // Un preț standard pus pleacă doar dacă e mai mare decât prețul (altfel `offerProblems` oprește oferta).
+      listUnitPriceBani: item.listLineTotalBani === null ? null : item.listUnitPriceBani,
+      listLineTotalBani: item.listLineTotalBani,
     })),
     delivery: request.delivery,
     address: request.delivery === 'pickup' ? null : request.address,
     deliveryCostBani: transport,
     note: request.offerNote,
     validDays: request.offerValidDays,
+    company,
+    client: requestClient(request),
   }
   const totalBani = computed.offerTotalBani
   const messages = offerMessages({ name: request.name, content, totalBani, settings, siteUrl, now })
@@ -187,7 +231,8 @@ export const previewOffer = async (
       if (!locked) return notFound(REQUEST_NOT_FOUND)
       const items = await loadItems(tx, requestId)
       const settings = await loadRequestSettings(tx)
-      const built = buildOffer(locked, items, settings, options.siteUrl ?? siteUrlFromEnv(), ctx.now)
+      const company = await loadOfferCompany(tx)
+      const built = buildOffer(locked, items, settings, company, options.siteUrl ?? siteUrlFromEnv(), ctx.now)
       return ok({
         requestId,
         version: locked.version,
@@ -293,7 +338,8 @@ export const sendOfferEmail = async (
     const request = locked.data
     const items = await loadItems(tx, id)
     const settings = await loadRequestSettings(tx)
-    const built = buildOffer(request, items, settings, options.siteUrl ?? siteUrlFromEnv(), ctx.now)
+    const company = await loadOfferCompany(tx)
+    const built = buildOffer(request, items, settings, company, options.siteUrl ?? siteUrlFromEnv(), ctx.now)
     if (!built.offer) return invalid(built.problems.join(' '))
     if (!request.email) return invalid(NO_CLIENT_EMAIL)
 
@@ -307,6 +353,19 @@ export const sendOfferEmail = async (
       })
     }
 
+    // PDF-ul, înainte de trimitere: o eroare aici nu e „poate a plecat”. Numărul trimiterii e următorul
+    // (cererea e blocată), la fel ca la PDF-ul descărcat mai târziu din trimiterea notată.
+    const sendNumber = (await countSends(tx, id)) + 1
+    const pdf = await renderOfferPdf({
+      requestId: id,
+      sendNumber,
+      content: built.offer.content,
+      totalBani: built.offer.totalBani,
+      issuedAt: ctx.now,
+      validUntil: built.offer.validUntil,
+      client: requestClient(request),
+    })
+
     // Până aici nu s-a scris nimic: orice „nu” se întoarce. După `sent: true` nu mai e nimic de verificat.
     const message = {
       to: [request.email],
@@ -314,6 +373,7 @@ export const sendOfferEmail = async (
       html: built.offer.html,
       text: built.offer.text,
       ...(settings.email ? { replyTo: settings.email } : {}),
+      attachments: [{ filename: offerPdfFileName(id, sendNumber), content: pdf, contentType: 'application/pdf' }],
     }
     let result: Awaited<ReturnType<EmailSender>>
     try {
@@ -326,7 +386,7 @@ export const sendOfferEmail = async (
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)
       console.error(`[oferta] Oferta pentru cererea #${id} nu s-a confirmat pe email: ${reason}`)
-      return invalid(outcomeUnknown(error) ? EMAIL_MAYBE_SENT : EMAIL_FAILED)
+      return invalid(emailFailureMessage(error))
     }
     if (!result.sent) return invalid(NO_EMAIL_KEY)
 
@@ -363,11 +423,107 @@ export const recordWhatsappOffer = async (
     const request = locked.data
     const items = await loadItems(tx, id)
     const settings = await loadRequestSettings(tx)
-    const built = buildOffer(request, items, settings, options.siteUrl ?? siteUrlFromEnv(), ctx.now)
+    const company = await loadOfferCompany(tx)
+    const built = buildOffer(request, items, settings, company, options.siteUrl ?? siteUrlFromEnv(), ctx.now)
     if (!built.offer) return invalid(built.problems.join(' '))
     if (!whatsappLinks(request.phone, built.offer.whatsappText)) return invalid(NO_WHATSAPP)
 
     const recorded = await recordSend(tx, request, built.offer, 'whatsapp', request.phone, actor.id, ctx.now)
     return ok({ ...recorded, message: 'Oferta e notată ca trimisă pe WhatsApp.' })
   })
+}
+
+// ——— PDF-ul ofertei ———
+
+export const SEND_NOT_FOUND = 'Oferta trimisă nu mai există. Poate a fost ștearsă cererea între timp.'
+
+/** Câte trimiteri are cererea (toate, după id), cu `upTo`: doar până la trimiterea asta, inclusiv. */
+const countSends = async (db: DbOrTx, requestId: number, upTo?: number): Promise<number> => {
+  const [row] = await db
+    .select({ value: count() })
+    .from(quoteOfferSends)
+    .where(and(eq(quoteOfferSends.requestId, requestId), upTo === undefined ? undefined : lte(quoteOfferSends.id, upTo)))
+  return row?.value ?? 0
+}
+
+export type OfferPdf = { bytes: Buffer; fileName: string }
+
+/**
+ * PDF-ul ofertei în lucru, din ce e salvat acum: exact ce ar primi clientul, cu firma din „Date de pe site”
+ * și numărul cererii („Ofertă de preț nr. <cerere>”, datat cu ziua de azi). Colegii îl descarcă înainte de
+ * trimitere și îl pun pe WhatsApp. Cât mai lipsește ceva (`offerProblems`), nu se face. Cere „Vede”.
+ */
+export const offerPdfPreview = async (ctx: ServiceContext, id: unknown, options: OfferOptions = {}): Promise<Result<OfferPdf>> => {
+  const allowed = requirePermission(ctx, 'cereri', 'read')
+  if (!allowed.ok) return allowed
+  const requestId = parseId(id)
+  if (requestId === null) return notFound(REQUEST_NOT_FOUND)
+
+  const loaded = await ctx.db.transaction(
+    async (tx) => {
+      const request = await loadRequest(tx, requestId)
+      if (!request) return null
+      const items = await loadItems(tx, requestId)
+      const settings = await loadRequestSettings(tx)
+      const company = await loadOfferCompany(tx)
+      return { request, built: buildOffer(request, items, settings, company, options.siteUrl ?? siteUrlFromEnv(), ctx.now) }
+    },
+    { isolationLevel: 'repeatable read', accessMode: 'read only' },
+  )
+  if (!loaded) return notFound(REQUEST_NOT_FOUND)
+  const { request, built } = loaded
+  if (!built.offer) return invalid(`Oferta nu e gata de PDF: ${built.problems.join(' ')}`)
+  const bytes = await renderOfferPdf({
+    requestId,
+    sendNumber: null,
+    content: built.offer.content,
+    totalBani: built.offer.totalBani,
+    issuedAt: ctx.now,
+    validUntil: built.offer.validUntil,
+    client: requestClient(request),
+  })
+  return ok({ bytes, fileName: offerPdfFileName(requestId, null) })
+}
+
+const sentPdfSchema = z.object({ requestId: idSchema, sendId: idSchema })
+
+/**
+ * PDF-ul unei oferte trimise, din instantaneul ei (`quote_offer_sends.content`): prețurile, reducerea,
+ * firma și clientul de atunci (o trimitere veche, fără firmă, are doar „Mateka Pro Distribution”; fără
+ * client, contactul de acum al cererii), data trimiterii și valabilitatea notată. Pentru o trimitere pe
+ * email, sunt aceiași octeți ca atașamentul. `input` = `{ requestId, sendId }`. Cere „Vede”.
+ */
+export const sentOfferPdf = async (ctx: ServiceContext, input: unknown): Promise<Result<OfferPdf>> => {
+  const allowed = requirePermission(ctx, 'cereri', 'read')
+  if (!allowed.ok) return allowed
+  const parsed = sentPdfSchema.safeParse(input)
+  if (!parsed.success) return notFound(SEND_NOT_FOUND)
+  const { requestId, sendId } = parsed.data
+
+  const loaded = await ctx.db.transaction(
+    async (tx) => {
+      const request = await loadRequest(tx, requestId)
+      if (!request) return null
+      const [send] = await tx
+        .select()
+        .from(quoteOfferSends)
+        .where(and(eq(quoteOfferSends.id, sendId), eq(quoteOfferSends.requestId, requestId)))
+      if (!send) return null
+      return { request, send, number: await countSends(tx, requestId, sendId) }
+    },
+    { isolationLevel: 'repeatable read', accessMode: 'read only' },
+  )
+  if (!loaded) return notFound(SEND_NOT_FOUND)
+  const { request, send, number } = loaded
+  const bytes = await renderOfferPdf({
+    requestId,
+    sendNumber: number,
+    content: send.content,
+    totalBani: send.totalBani,
+    issuedAt: send.sentAt,
+    validUntil: send.validUntil,
+    // Clientul de la trimitere; doar trimiterile de dinainte, fără el în instantaneu, iau contactul de acum.
+    client: send.content.client ?? requestClient(request),
+  })
+  return ok({ bytes, fileName: offerPdfFileName(requestId, number) })
 }

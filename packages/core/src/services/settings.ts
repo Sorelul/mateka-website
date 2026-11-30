@@ -1,6 +1,6 @@
 /**
  * „Date de pe site”: telefoanele, adresa și programul, livrarea, cine primește cererile pe email,
- * confirmarea pentru client. Un singur rând în `site_settings` (id = 1), făcut la prima salvare.
+ * confirmarea pentru client, datele firmei. Un singur rând în `site_settings` (id = 1), făcut la prima salvare.
  * - drepturile: `setari` „Vede” ca să vadă, „Modifică” ca să salveze;
  * - salvarea cere versiunea văzută (0 = rândul nu exista încă), altfel `conflict`;
  * - istoricul se scrie în aceeași tranzacție;
@@ -72,6 +72,11 @@ const fieldColumns = {
   deliveryInfo: siteSettings.deliveryInfo,
   quoteNotificationEmails: siteSettings.quoteNotificationEmails,
   sendClientConfirmation: siteSettings.sendClientConfirmation,
+  companyName: siteSettings.companyName,
+  companyCif: siteSettings.companyCif,
+  companyRegCom: siteSettings.companyRegCom,
+  companyRegisteredAddress: siteSettings.companyRegisteredAddress,
+  companyShareCapital: siteSettings.companyShareCapital,
 }
 
 export const getSiteSettings = async (ctx: ServiceContext): Promise<Result<SiteSettingsData>> => {

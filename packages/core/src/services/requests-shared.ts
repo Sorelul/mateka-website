@@ -7,6 +7,7 @@
  */
 import type { Db, DbOrTx, Tx } from '@mateka/db'
 import { quoteRequestItems, quoteRequests, siteSettings } from '@mateka/db/schema'
+import type { OfferCompany } from '@mateka/db/values'
 import { and, asc, eq, sql } from 'drizzle-orm'
 
 import { chargedTransportBani, computeQuote, REQUEST_CONFLICT, requestSearchText, type ComputedQuote } from '../forms/requests'
@@ -163,6 +164,7 @@ const ITEM_FIELDS = [
   'quantity',
   'unitPriceBani',
   'priceBasis',
+  'listUnitPriceBani',
   'volumeM3',
   'lineTotalBani',
 ] as const satisfies readonly (keyof RequestItemRow)[]
@@ -260,6 +262,37 @@ export const loadRequestSettings = async (db: DbOrTx): Promise<RequestSettings> 
     responseTime: row.responseTime,
     quoteNotificationEmails: (row.quoteNotificationEmails ?? []).map((email) => email.trim()).filter(Boolean),
     sendClientConfirmation: row.sendClientConfirmation,
+  }
+}
+
+/**
+ * Datele firmei pentru ofertă (`content.company`), cum sunt acum în „Date de pe site”. Se copiază în
+ * instantaneul trimiterii, ca PDF-ul unei oferte vechi să arate firma de atunci, nu pe cea de azi.
+ */
+export const loadOfferCompany = async (db: DbOrTx): Promise<OfferCompany> => {
+  const [row] = await db
+    .select({
+      name: siteSettings.companyName,
+      cif: siteSettings.companyCif,
+      regCom: siteSettings.companyRegCom,
+      registeredAddress: siteSettings.companyRegisteredAddress,
+      shareCapital: siteSettings.companyShareCapital,
+      depotAddress: siteSettings.address,
+      phones: siteSettings.phones,
+      email: siteSettings.email,
+    })
+    .from(siteSettings)
+    .where(eq(siteSettings.id, 1))
+  const text = (value: string | null | undefined) => value?.trim() || null
+  return {
+    name: text(row?.name),
+    cif: text(row?.cif),
+    regCom: text(row?.regCom),
+    registeredAddress: text(row?.registeredAddress),
+    shareCapital: text(row?.shareCapital),
+    depotAddress: text(row?.depotAddress),
+    phones: (row?.phones ?? []).map((phone) => phone.number.trim()).filter(Boolean),
+    email: text(row?.email),
   }
 }
 

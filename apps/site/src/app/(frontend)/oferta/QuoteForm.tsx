@@ -686,12 +686,25 @@ export function QuoteForm({ catalog, phones, responseTime, initialProductId }: P
             />
           </Field>
 
-          <label className="flex cursor-pointer items-start gap-3 text-[15px] text-[#4a453f]">
-            <input type="checkbox" name="consent" required className="mt-0.5 size-5.5 shrink-0 accent-ink" />
-            <span>
-              Sunt de acord ca Mateka să folosească aceste date doar ca să-mi trimită oferta. *
-            </span>
-          </label>
+          <div className="flex flex-col gap-1.5">
+            <label className="flex cursor-pointer items-start gap-3 text-[15px] text-[#4a453f]">
+              <input type="checkbox" name="consent" required className="mt-0.5 size-5.5 shrink-0 accent-ink" />
+              <span>
+                Sunt de acord ca Mateka să folosească aceste date ca să-mi răspundă la cerere și să păstreze istoricul
+                cererilor mele. *
+              </span>
+            </label>
+            {/* În afara etichetei (un link în etichetă încurcă bifa) și într-o filă nouă, ca formularul completat pe jumătate să nu se piardă. */}
+            <Link
+              href="/politica-de-confidentialitate"
+              target="_blank"
+              rel="noopener"
+              className="ml-8.5 w-fit text-[15px] font-semibold text-foreground underline underline-offset-2"
+            >
+              Cum folosim datele
+              <span className="font-normal text-muted-foreground"> (se deschide în filă nouă)</span>
+            </Link>
+          </div>
 
           {/* Capcană pentru boți: ascunsă pentru oameni */}
           <div aria-hidden="true" className="absolute -left-[10000px] size-px overflow-hidden">

@@ -9,9 +9,9 @@
  * Cere „Modifică” la Cereri. Doar pe server.
  */
 import type { DbOrTx } from '@mateka/db'
-import { products, quoteRequestItems } from '@mateka/db/schema'
-import type { AuditChanges } from '@mateka/db/values'
-import { and, eq, isNull } from 'drizzle-orm'
+import { productLengths, products, quoteRequestItems } from '@mateka/db/schema'
+import type { AuditChanges, PriceBasis } from '@mateka/db/values'
+import { and, eq, isNotNull, isNull } from 'drizzle-orm'
 import { z } from 'zod'
 
 import { writeAudit } from '../audit'
@@ -21,6 +21,7 @@ import {
   lumberLineLabel,
   catalogPriceSuggestion,
   offerFieldsSchema,
+  priceAfterPercent,
   REQUEST_LIMITS,
   requestLineChangeSchema,
   requestLineSchema,
@@ -63,6 +64,20 @@ export type NewLine = Omit<RequestItemRow, 'id' | 'requestId' | 'position' | 'vo
 const lineName = (label: string) => `„${label}”`
 
 /**
+ * O lungime scoasă de la produs (`product_lengths.archivedAt`, păstrată doar pentru mișcările de stoc vechi)
+ * nu se mai pune pe un rând nou. O lungime scrisă de mână, care n-a fost niciodată a produsului, rămâne
+ * permisă (ca până acum); rândurile vechi își păstrează lungimea copiată.
+ */
+const archivedLengthMessage = async (db: DbOrTx, productId: number, lengthM: number): Promise<string | null> => {
+  const archived = await db
+    .select({ lengthM: productLengths.lengthM })
+    .from(productLengths)
+    .where(and(eq(productLengths.productId, productId), isNotNull(productLengths.archivedAt)))
+  const match = archived.find((row) => Math.abs(row.lengthM - lengthM) < 0.001)
+  return match ? `Lungimea de ${formatNumber(match.lengthM, 2)} m nu se mai vinde la produsul ăsta. Alege altă lungime.` : null
+}
+
+/**
  * Rândul nou, din ce a ales omul: produsul se recitește din bază (să existe și să nu fie scos din vânzare;
  * poate fi ascuns de pe site), eticheta și dimensiunile vin din produs. Rândul pornește fără preț dacă omul
  * n-a scris unul (prețul din catalog e doar o sugestie, pe pagina cererii). Bucățile de cherestea sunt întregi.
@@ -100,6 +115,8 @@ export const resolveLine = async (
         return invalid('Cheresteaua aleasă nu are grosimea și lățimea scrise. Completează-le la produs sau scrie rândul de mână.')
       }
       if (line.lengthM === undefined) return fieldError('lengthM', 'Alege lungimea.')
+      const archived = await archivedLengthMessage(db, product.id, line.lengthM)
+      if (archived) return fieldError('lengthM', archived)
       const pieces = wholePieces(line.quantity)
       if (pieces) return pieces
       const catalog = catalogPriceSuggestion(product.kind, product.priceUnit, product.priceBani)
@@ -120,6 +137,7 @@ export const resolveLine = async (
         // Fără preț, dacă omul n-a scris unul: prețul din catalog apare doar ca sugestie lângă rând.
         unitPriceBani: line.unitPrice ?? null,
         priceBasis: line.priceBasis ?? catalog.suggestedBasis,
+        listUnitPriceBani: null,
         addedById: actorId,
       })
     }
@@ -134,6 +152,7 @@ export const resolveLine = async (
       unit: product.priceUnit ?? 'buc',
       unitPriceBani: line.unitPrice ?? null,
       priceBasis: 'm3',
+      listUnitPriceBani: null,
       addedById: actorId,
     })
   }
@@ -157,6 +176,7 @@ export const resolveLine = async (
       unit: null,
       unitPriceBani: line.unitPrice ?? null,
       priceBasis: line.priceBasis ?? 'm3',
+      listUnitPriceBani: null,
       addedById: actorId,
     })
   }
@@ -172,6 +192,8 @@ export const resolveLine = async (
     unit: line.unit ?? 'buc',
     unitPriceBani: line.unitPrice ?? null,
     priceBasis: 'm3',
+    // Fără preț standard: reducerea o pune omul, pe pagina cererii.
+    listUnitPriceBani: null,
     addedById: actorId,
   })
 }
@@ -264,6 +286,7 @@ export const addRequestLine = async (
 const LINE_FIELD_WORDS = {
   quantity: 'cantitatea',
   unitPriceBani: 'prețul',
+  listUnitPriceBani: 'prețul standard',
   priceBasis: 'felul prețului',
   lengthM: 'lungimea',
   label: 'descrierea',
@@ -287,7 +310,11 @@ const applyChange = (
     next.quantity = change.quantity
   }
   if (change.unitPrice !== undefined) next.unitPriceBani = change.unitPrice
+  if (change.listUnitPrice !== undefined) next.listUnitPriceBani = change.listUnitPrice
   if (change.priceBasis !== undefined && item.kind === 'lumber') next.priceBasis = change.priceBasis
+  // Prețul standard e pe același fel ca prețul (m³ sau bucată): cu alt fel nu mai înseamnă nimic, deci se
+  // golește, dacă nu vine unul nou odată cu schimbarea.
+  if (next.priceBasis !== item.priceBasis && change.listUnitPrice === undefined) next.listUnitPriceBani = null
   if (change.lengthM !== undefined) {
     if (item.kind !== 'lumber') return invalid(CHECK_FIELDS, { lengthM: 'Lungimea se pune doar la cherestea.' })
     next.lengthM = change.lengthM
@@ -308,7 +335,7 @@ const applyChange = (
   if (change.label !== undefined) next.label = change.label
 
   const changes: AuditChanges = {}
-  for (const key of ['quantity', 'unitPriceBani', 'priceBasis', 'lengthM', 'label'] as const) {
+  for (const key of ['quantity', 'unitPriceBani', 'listUnitPriceBani', 'priceBasis', 'lengthM', 'label'] as const) {
     if (item[key] !== next[key]) changes[key] = { from: item[key], to: next[key] }
   }
   return ok({ next, changes })
@@ -341,6 +368,11 @@ export const updateRequestLine = async (ctx: ServiceContext, input: unknown): Pr
     if (!applied.ok) return applied
     const { next, changes } = applied.data
     if (Object.keys(changes).length === 0) return ok({ version: request.version })
+    // O lungime nouă pe un rând de cherestea din catalog: nici ea nu poate fi una scoasă de la produs.
+    if (changes.lengthM && item.productId !== null && next.lengthM !== null) {
+      const archived = await archivedLengthMessage(tx, item.productId, next.lengthM)
+      if (archived) return invalid(CHECK_FIELDS, { lengthM: archived })
+    }
 
     const plan = planRequest(
       request,
@@ -403,6 +435,7 @@ export const removeRequestLine = async (ctx: ServiceContext, input: unknown): Pr
             productId: item.productId,
             quantity: item.quantity,
             unitPriceBani: item.unitPriceBani,
+            listUnitPriceBani: item.listUnitPriceBani,
             lineTotalBani: item.lineTotalBani,
           },
           to: null,
@@ -423,9 +456,22 @@ const OFFER_FIELD_WORDS = {
   prices: 'prețurile',
 } as const
 
+/** O schimbare de preț pe un rând, în istoric: prețul, felul lui și prețul standard, de la → la. */
+type PriceChange = {
+  itemId: number
+  label: string
+  from: number | null
+  to: number | null
+  basisFrom: PriceBasis
+  basisTo: PriceBasis
+  listFrom: number | null
+  listTo: number | null
+}
+
 /**
  * Oferta în lucru: transportul (lei; gol = încă necompletat, 0 = gratuit; intră în total doar la livrare),
- * câte zile e bună, mesajul pentru client și, opțional, prețurile pe rânduri (`prices`), toate odată.
+ * câte zile e bună, mesajul pentru client și, opțional, pe rânduri (`prices`: prețul, felul lui, prețul
+ * standard) sau reducerea în procente pe toate rândurile cu preț standard (`discountPercent`), toate odată.
  * Totalul ofertei se face singur (gol până are preț fiecare rând). `input` = `{ requestId, version, … }`.
  */
 export const updateOffer = async (
@@ -460,20 +506,50 @@ export const updateOffer = async (
     }
 
     const prices = new Map((fields.prices ?? []).map((price) => [price.itemId, price]))
-    const priceChanges: { itemId: number; label: string; from: number | null; to: number | null }[] = []
+    const priceChanges: PriceChange[] = []
     for (const itemId of prices.keys()) {
       if (!stored.some((item) => item.id === itemId)) return notFound(LINE_GONE)
     }
+    const basisOf = (item: RequestItemRow) => {
+      const sent = prices.get(item.id)?.priceBasis
+      return item.kind === 'lumber' && sent ? sent : item.priceBasis
+    }
+    /** Prețul standard după schimbare: cel trimis; altfel cel de acum, golit dacă rândul își schimbă felul prețului. */
+    const listPriceOf = (item: RequestItemRow): number | null => {
+      const sent = prices.get(item.id)?.listUnitPrice
+      if (sent !== undefined) return sent
+      return basisOf(item) === item.priceBasis ? item.listUnitPriceBani : null
+    }
+    const percent = fields.discountPercent
+    if (percent !== undefined && !stored.some((item) => listPriceOf(item) !== null)) {
+      return invalid('Niciun rând nu are preț standard. Scrie întâi prețul standard pe rânduri, apoi pune reducerea.')
+    }
     const items = stored.map((item): PlannedItem => {
       const price = prices.get(item.id)
-      if (!price) return item
+      const listUnitPriceBani = listPriceOf(item)
+      // Reducerea în procente, din prețul standard; un preț scris pe rând în aceeași schimbare are întâietate.
+      const discounted = percent !== undefined && listUnitPriceBani !== null ? priceAfterPercent(listUnitPriceBani, percent) : undefined
       const next = {
         ...item,
-        unitPriceBani: price.unitPrice,
-        priceBasis: item.kind === 'lumber' && price.priceBasis ? price.priceBasis : item.priceBasis,
+        unitPriceBani: price?.unitPrice !== undefined ? price.unitPrice : (discounted ?? item.unitPriceBani),
+        priceBasis: basisOf(item),
+        listUnitPriceBani,
       }
-      if (next.unitPriceBani !== item.unitPriceBani || next.priceBasis !== item.priceBasis) {
-        priceChanges.push({ itemId: item.id, label: item.label, from: item.unitPriceBani, to: next.unitPriceBani })
+      if (
+        next.unitPriceBani !== item.unitPriceBani ||
+        next.priceBasis !== item.priceBasis ||
+        next.listUnitPriceBani !== item.listUnitPriceBani
+      ) {
+        priceChanges.push({
+          itemId: item.id,
+          label: item.label,
+          from: item.unitPriceBani,
+          to: next.unitPriceBani,
+          basisFrom: item.priceBasis,
+          basisTo: next.priceBasis,
+          listFrom: item.listUnitPriceBani,
+          listTo: next.listUnitPriceBani,
+        })
       }
       return next
     })
@@ -483,7 +559,13 @@ export const updateOffer = async (
     const plan = planRequest(request, stored, items, patch)
     if (plan.computed.tooLarge) return invalid(REQUEST_TOO_LARGE)
     const nextVersion = await writePlan(tx, request, plan, ctx.now)
-    const words = Object.keys(changes).map((key) => OFFER_FIELD_WORDS[key as keyof typeof OFFER_FIELD_WORDS])
+    const words = Object.keys(changes).map((key) => {
+      if (key !== 'prices') return OFFER_FIELD_WORDS[key as keyof typeof OFFER_FIELD_WORDS]
+      if (percent !== undefined) return `prețurile (reducere de ${formatNumber(percent, 2)}% din prețul standard)`
+      // Doar prețurile standard schimbate: istoricul o spune pe nume.
+      const onlyList = priceChanges.every((change) => change.from === change.to && change.basisFrom === change.basisTo)
+      return onlyList ? 'prețurile standard' : OFFER_FIELD_WORDS.prices
+    })
     const total = plan.computed.offerTotalBani
     await writeAudit(tx, {
       actorId: actor.id,

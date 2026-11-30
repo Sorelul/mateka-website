@@ -254,10 +254,11 @@ const buildLines = async (
     .from(products)
     .where(and(inArray(products.id, ids), eq(products.published, true), isNull(products.archivedAt)))
   const byId = new Map(rows.map((row) => [row.id, row]))
+  // Doar lungimile de acum: una scoasă de la produs (păstrată pentru stocul vechi) nu se mai cere de pe site.
   const lengths = await db
     .select({ productId: productLengths.productId, lengthM: productLengths.lengthM })
     .from(productLengths)
-    .where(inArray(productLengths.productId, ids))
+    .where(and(inArray(productLengths.productId, ids), isNull(productLengths.archivedAt)))
 
   const lines: SiteLine[] = []
   for (const wish of lumber) {
@@ -374,7 +375,7 @@ export const submitSiteQuote = async (
 
   // ——— 2. Limita pe IP (prima verificare: fără fișier pe disc pentru cine trimite prea des) ———
   if (ipHash && (await tooManyFromIp(db, ipHash, now))) {
-    console.warn(`[cerere-oferta] Refuzată: prea multe cereri recente de pe același IP (${ipHash}).`)
+    console.warn('[cerere-oferta] Refuzată: prea multe cereri recente de pe același IP.')
     return conflict(TOO_MANY_FROM_IP)
   }
 

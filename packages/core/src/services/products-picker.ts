@@ -84,9 +84,13 @@ export const searchProductsForPicker = async (
     .select({ productId: productLengths.productId, lengthM: productLengths.lengthM })
     .from(productLengths)
     .where(
-      inArray(
-        productLengths.productId,
-        rows.map((row) => row.id),
+      and(
+        inArray(
+          productLengths.productId,
+          rows.map((row) => row.id),
+        ),
+        // Fără lungimile scoase de la produs (păstrate doar pentru stocul vechi).
+        isNull(productLengths.archivedAt),
       ),
     )
     .orderBy(asc(productLengths.lengthM))

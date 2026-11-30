@@ -38,6 +38,7 @@ export default async function RequestPage({ params }: Props) {
         update: can(actor, 'cereri', 'update'),
         delete: can(actor, 'cereri', 'delete'),
         seesCustomers: can(actor, 'clienti', 'read'),
+        stockOut: can(actor, 'stoc', 'create'),
       }}
       emailReady={Boolean(process.env.RESEND_API_KEY)}
       now={ctx.now.toISOString()}

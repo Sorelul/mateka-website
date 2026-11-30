@@ -28,10 +28,28 @@ const actorWithRole = (role: TeamRole, overrides: Partial<Actor> = {}): Actor =>
 
 /** Ce poate fiecare presetare, modul cu modul (r = vede, c = adaugă, u = modifică, d = șterge). */
 const EXPECTED: Record<Exclude<TeamRole, 'altfel'>, Record<PermissionModule, string>> = {
-  vanzari: { cereri: 'rcu', clienti: 'rcu', produse: 'r', categorii: 'r', furnizori: '', setari: '' },
-  depozit: { cereri: 'r', clienti: '', produse: 'rcud', categorii: 'rcud', furnizori: 'rcud', setari: '' },
-  vede: { cereri: 'r', clienti: 'r', produse: 'r', categorii: 'r', furnizori: 'r', setari: 'r' },
-  admin: { cereri: 'rcud', clienti: 'rcud', produse: 'rcud', categorii: 'rcud', furnizori: 'rcud', setari: 'rcud' },
+  vanzari: { cereri: 'rcu', clienti: 'rcu', produse: 'r', categorii: 'r', furnizori: '', setari: '', stoc: 'r', flota: '' },
+  depozit: {
+    cereri: 'r',
+    clienti: '',
+    produse: 'rcud',
+    categorii: 'rcud',
+    furnizori: 'rcud',
+    setari: '',
+    stoc: 'rcud',
+    flota: 'r',
+  },
+  vede: { cereri: 'r', clienti: 'r', produse: 'r', categorii: 'r', furnizori: 'r', setari: 'r', stoc: 'r', flota: 'r' },
+  admin: {
+    cereri: 'rcud',
+    clienti: 'rcud',
+    produse: 'rcud',
+    categorii: 'rcud',
+    furnizori: 'rcud',
+    setari: 'rcud',
+    stoc: 'rcud',
+    flota: 'rcud',
+  },
 }
 
 const LETTER: Record<PermissionAction, string> = { read: 'r', create: 'c', update: 'u', delete: 'd' }

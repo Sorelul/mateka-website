@@ -18,6 +18,8 @@ const nextConfig: NextConfig = {
   // `next dev` să meargă în paralel fără să-și strice build-urile. Implicit: .next.
   distDir: process.env.NEXT_DIST_DIR || '.next',
   transpilePackages: ['@mateka/db', '@mateka/core'],
+  // pdfkit (oferta PDF) își citește fișierele de date de lângă el: rămâne în node_modules, nu intră în bundle.
+  serverExternalPackages: ['pdfkit'],
   // `next dev` deschis pe 127.0.0.1 (nu doar pe localhost). Doar pentru dezvoltare.
   allowedDevOrigins: ['127.0.0.1'],
   poweredByHeader: false,

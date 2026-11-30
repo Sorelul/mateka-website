@@ -93,7 +93,7 @@ describe('drepturi', () => {
   it('fără cont, fără drept de administrator sau cu contul oprit: forbidden la orice', async () => {
     const everything = await createTestUser(db, {
       permissions: Object.fromEntries(
-        ['cereri', 'clienti', 'produse', 'categorii', 'furnizori', 'setari'].map((m) => [
+        ['cereri', 'clienti', 'produse', 'categorii', 'furnizori', 'setari', 'stoc', 'flota'].map((m) => [
           m,
           { read: true, create: true, update: true, delete: true },
         ]),
@@ -142,6 +142,7 @@ describe('presetări și „Altfel”', () => {
           clienti: { read: true, create: true, update: true },
           produse: { read: true },
           categorii: { read: true },
+          stoc: { read: true },
         },
       },
       depozit: {
@@ -151,6 +152,8 @@ describe('presetări și „Altfel”', () => {
           categorii: { read: true, create: true, update: true, delete: true },
           furnizori: { read: true, create: true, update: true, delete: true },
           cereri: { read: true },
+          stoc: { read: true, create: true, update: true, delete: true },
+          flota: { read: true },
         },
       },
       vede: {
@@ -162,6 +165,8 @@ describe('presetări și „Altfel”', () => {
           categorii: { read: true },
           furnizori: { read: true },
           setari: { read: true },
+          stoc: { read: true },
+          flota: { read: true },
         },
       },
       admin: { isAdmin: true, permissions: {} },
@@ -252,7 +257,7 @@ describe('adăugare', () => {
   })
 
   it('intrare greșită: mesaje în română, pe câmp', async () => {
-    const result = await createTeamMember(contextFor(db, admin), { name: ' ', email: 'nu e email', role: 'sef', permissions: { stoc: { read: true } } })
+    const result = await createTeamMember(contextFor(db, admin), { name: ' ', email: 'nu e email', role: 'sef', permissions: { contabilitate: { read: true } } })
     expect(result.ok).toBe(false)
     if (result.ok) return
     expect(result.error.code).toBe('invalid')

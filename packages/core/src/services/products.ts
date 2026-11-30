@@ -14,6 +14,10 @@
  *   niciodată egală cu adresa unui produs de acum. Scrierile de adrese trec printr-un singur lacăt
  *   (`pg_advisory_xact_lock`), pentru că regula leagă două tabele și niciun index nu o poate ține;
  * - un produs folosit în cereri nu se șterge: se scoate din vânzare.
+ *
+ * Stocul (valul 4): un produs cu mișcări de stoc nu se șterge (se scoate din vânzare), nu-și schimbă
+ * felul și nici unitatea în care se ține stocul; o lungime cu mișcări scoasă de la produs primește
+ * `archivedAt` (rămâne pentru mișcările vechi, dar nu mai apare nicăieri), iar adăugată din nou, revine.
  */
 import type { DbOrTx } from '@mateka/db'
 import {
@@ -25,6 +29,7 @@ import {
   products,
   productSlugRedirects,
   quoteRequestItems,
+  stockMovements,
   suppliers,
 } from '@mateka/db/schema'
 import type { AuditChanges, ProductSpec } from '@mateka/db/values'
@@ -40,6 +45,7 @@ import {
   joinRo,
   LOCKABLE_FIELDS,
   parseDecimal,
+  PRICE_UNIT_LABELS,
   PRODUCT_FIELD_WORDS,
   PRODUCT_KINDS,
   productFormSchema,
@@ -359,32 +365,121 @@ const resolveSlug = async (
 
 // ——— Lungimile ———
 
-/** Lungimile dorite, cu id-urile rândurilor păstrate pentru cele care rămân (stocul se va lega de ele). */
-const syncLengths = async (tx: DbOrTx, productId: number, wanted: number[]): Promise<void> => {
+/**
+ * Lungimile dorite, cu id-urile rândurilor păstrate pentru cele care rămân (stocul se leagă de ele).
+ * O lungime scoasă care are mișcări de stoc nu se șterge: primește `archivedAt` (mișcările vechi rămân
+ * legate de ea). Adăugată din nou, același rând revine (indexul unic pe produs + lungime nu lasă altul).
+ */
+const syncLengths = async (tx: DbOrTx, productId: number, wanted: number[], now: Date): Promise<void> => {
   const existing = await tx
-    .select({ id: productLengths.id, lengthM: productLengths.lengthM, position: productLengths.position })
+    .select({
+      id: productLengths.id,
+      lengthM: productLengths.lengthM,
+      position: productLengths.position,
+      archivedAt: productLengths.archivedAt,
+    })
     .from(productLengths)
     .where(eq(productLengths.productId, productId))
   const key = (meters: number) => Math.round(meters * 100)
   const wantedKeys = new Set(wanted.map(key))
-  const removed = existing.filter((row) => !wantedKeys.has(key(row.lengthM))).map((row) => row.id)
-  if (removed.length > 0) await tx.delete(productLengths).where(inArray(productLengths.id, removed))
+  const removed = existing.filter((row) => !row.archivedAt && !wantedKeys.has(key(row.lengthM))).map((row) => row.id)
+  if (removed.length > 0) {
+    // Produsul e blocat (lockProduct), iar orice scriere de stoc îl blochează întâi: lista nu se schimbă până la sfârșit.
+    const used = new Set(
+      (
+        await tx
+          .selectDistinct({ id: stockMovements.productLengthId })
+          .from(stockMovements)
+          .where(and(eq(stockMovements.productId, productId), inArray(stockMovements.productLengthId, removed)))
+      ).map((row) => row.id),
+    )
+    const toDelete = removed.filter((id) => !used.has(id))
+    const toArchive = removed.filter((id) => used.has(id))
+    if (toDelete.length > 0) await tx.delete(productLengths).where(inArray(productLengths.id, toDelete))
+    if (toArchive.length > 0) await tx.update(productLengths).set({ archivedAt: now }).where(inArray(productLengths.id, toArchive))
+  }
   const byKey = new Map(existing.map((row) => [key(row.lengthM), row]))
   for (const [position, lengthM] of wanted.entries()) {
     const row = byKey.get(key(lengthM))
     if (!row) await tx.insert(productLengths).values({ productId, lengthM, position })
-    else if (row.position !== position) await tx.update(productLengths).set({ position }).where(eq(productLengths.id, row.id))
+    else if (row.archivedAt) {
+      await tx.update(productLengths).set({ archivedAt: null, position }).where(eq(productLengths.id, row.id))
+    } else if (row.position !== position) await tx.update(productLengths).set({ position }).where(eq(productLengths.id, row.id))
   }
 }
 
+/** Lungimile de acum ale produsului (fără cele scoase, păstrate doar pentru stocul vechi). */
 const lengthsOf = async (db: DbOrTx, productId: number): Promise<number[]> =>
   (
     await db
       .select({ lengthM: productLengths.lengthM })
       .from(productLengths)
-      .where(eq(productLengths.productId, productId))
+      .where(and(eq(productLengths.productId, productId), isNull(productLengths.archivedAt)))
       .orderBy(asc(productLengths.position), asc(productLengths.lengthM))
   ).map((row) => row.lengthM)
+
+// ——— Stocul ———
+
+export const HAS_STOCK_MOVEMENTS = 'Produsul are mișcări de stoc. Scoate-l din vânzare în loc să-l ștergi.'
+
+const hasStockMovements = async (db: DbOrTx, productId: number): Promise<boolean> => {
+  const [row] = await db
+    .select({ id: stockMovements.id })
+    .from(stockMovements)
+    .where(eq(stockMovements.productId, productId))
+    .limit(1)
+  return Boolean(row)
+}
+
+/**
+ * Are mișcări care încă contează: nu o anulare și neanulată. O greșeală anulată nu blochează felul sau
+ * unitatea produsului pentru totdeauna (ștergerea rămâne oprită de orice mișcare, prin cheia din bază).
+ */
+const hasLiveStockMovements = async (db: DbOrTx, productId: number): Promise<boolean> => {
+  const rows = await db.execute<{ found: number }>(sql`select 1 as found from stock_movements m
+    where m.product_id = ${productId} and m.kind <> 'anulare'
+      and not exists (select 1 from stock_movements r where r.reverses_id = m.id)
+    limit 1`)
+  return rows.rows.length > 0
+}
+
+/** Unitatea în care se ține stocul (bucăți la cherestea, altfel unitatea produsului): ca în `forms/stock`. */
+const stockUnitOf = (fields: { kind: ProductKind; priceUnit: PriceUnit | null }): PriceUnit =>
+  fields.kind === 'lumber' ? 'buc' : (fields.priceUnit ?? 'buc')
+
+/**
+ * Un produs cu mișcări de stoc nu-și schimbă felul (cheresteaua se ține pe lungimi, restul fără) și nici
+ * unitatea stocului: mișcările vechi ar însemna altceva. La cherestea, unitatea prețului se poate schimba
+ * (stocul e oricum în bucăți).
+ */
+const stockLockedChange = (before: ProductFields, after: ProductFields): Failure | null => {
+  if (before.kind !== after.kind) {
+    return fail('conflict', 'Produsul are mișcări de stoc, deci felul lui nu se mai poate schimba.', {
+      kind: 'Produsul are mișcări de stoc: cheresteaua se ține pe lungimi, în bucăți, iar restul produselor fără lungimi. Lasă felul cum era sau adaugă un produs nou.',
+    })
+  }
+  const unit = stockUnitOf(before)
+  if (unit !== stockUnitOf(after)) {
+    const label = PRICE_UNIT_LABELS[unit]
+    return fail('conflict', 'Produsul are mișcări de stoc, deci unitatea nu se mai poate schimba.', {
+      priceUnit: `Stocul lui se ține în „${label}”: altă unitate ar face stocul greșit. Lasă „${label}” sau adaugă un produs nou.`,
+    })
+  }
+  return null
+}
+
+/** Cheile spre stoc, prinse dacă totuși cad (cu produsul blocat nu ar trebui): `conflict` cu mesaj, nu eroare 500. */
+const STOCK_LINKS: Record<string, string> = {
+  stock_movements_product_id_products_id_fk: HAS_STOCK_MOVEMENTS,
+  stock_movements_product_length_fk:
+    'O lungime pe care ai scos-o tocmai a primit mișcări de stoc. Reîncarcă pagina și încearcă din nou.',
+  stock_minimums_product_length_fk: 'Stocul minim al unei lungimi tocmai s-a schimbat. Reîncarcă pagina și încearcă din nou.',
+}
+
+const stockLinkConflict = (error: unknown): Failure | null => {
+  const constraint = foreignKeyViolation(error)
+  return constraint && STOCK_LINKS[constraint] ? conflict(STOCK_LINKS[constraint]) : null
+}
 
 // ——— Istoricul ———
 
@@ -682,6 +777,8 @@ export const productFormOptions = async (ctx: ServiceContext): Promise<Result<Pr
 export type SavedProduct = { id: number; version: number; slug: string }
 
 const translateUnique = (error: unknown): Failure | null => {
+  const stock = stockLinkConflict(error)
+  if (stock) return stock
   const constraint = uniqueViolation(error)
   if (constraint === 'products_supplier_code_unique') return duplicateSupplierCode(null)
   if (constraint === 'products_slug_unique' || constraint === 'product_slug_redirects_pkey') {
@@ -734,7 +831,7 @@ export const createProduct = async (ctx: ServiceContext, input: unknown): Promis
         })
         .returning({ id: products.id, version: products.version })
       const id = row!.id
-      await syncLengths(tx, id, fields.lengthsM)
+      await syncLengths(tx, id, fields.lengthsM, ctx.now)
 
       await writeAudit(tx, {
         actorId: actor.id,
@@ -830,6 +927,8 @@ export const updateProduct = async (ctx: ServiceContext, input: unknown): Promis
 
         const problem = await checkReferences(tx, fields)
         if (problem) return problem
+        const stockProblem = stockLockedChange(before, fields)
+        if (stockProblem && (await hasLiveStockMovements(tx, id))) return stockProblem
         if (changes.supplierId || changes.supplierCode) {
           const codeHolder = await supplierCodeHolder(tx, fields, id)
           if (codeHolder) return duplicateSupplierCode(codeHolder)
@@ -860,7 +959,7 @@ export const updateProduct = async (ctx: ServiceContext, input: unknown): Promis
           .where(and(eq(products.id, id), eq(products.version, version)))
           .returning({ version: products.version })
         if (!saved) throw new Error(PRODUCT_CONFLICT)
-        if (changes.lengthsM) await syncLengths(tx, id, fields.lengthsM)
+        if (changes.lengthsM) await syncLengths(tx, id, fields.lengthsM, ctx.now)
 
         await writeAudit(tx, {
           actorId: actor.id,
@@ -1007,15 +1106,27 @@ export const deleteProduct = async (
   if (!ref.success) return invalid('Nu știm ce produs vrei să ștergi (sau ce variantă ai văzut). Reîncarcă pagina.')
   const { id, version } = ref.data
 
-  const result = await refuseIfLinked(() => ctx.db.transaction(
+  // Cheia din stoc are mesajul ei (prinsă înaintea celei generale din `refuseIfLinked`).
+  const withStockMessage = async <T>(work: () => Promise<Result<T>>): Promise<Result<T>> => {
+    try {
+      return await work()
+    } catch (error) {
+      const stock = stockLinkConflict(error)
+      if (stock) return stock
+      throw error
+    }
+  }
+
+  const result = await refuseIfLinked(() => withStockMessage(() => ctx.db.transaction(
     async (tx): Promise<Result<{ id: number; title: string; slugs: string[]; removedKeys: string[] }>> => {
-      // Cu produsul blocat, o cerere nu-l poate folosi până la sfârșitul tranzacției (cheia spre el așteaptă).
+      // Cu produsul blocat, o cerere (sau o mișcare de stoc) nu-l poate folosi până la sfârșitul tranzacției.
       const locked = await lockProduct(tx, id, version)
       if (!locked.ok) return locked
       const current = locked.data
 
       const [used] = await tx.select({ total: count() }).from(quoteRequestItems).where(eq(quoteRequestItems.productId, id))
       if ((used?.total ?? 0) > 0) return conflict(usedInRequestsMessage(used!.total))
+      if (await hasStockMovements(tx, id)) return conflict(HAS_STOCK_MOVEMENTS)
 
       // Pe rând: o tranzacție are o singură conexiune.
       const lengthsM = await lengthsOf(tx, id)
@@ -1057,7 +1168,7 @@ export const deleteProduct = async (
         removedKeys,
       })
     },
-  ), 'products', 'Între timp s-a legat ceva de produs. Reîncarcă pagina și încearcă din nou.')
+  )), 'products', 'Între timp s-a legat ceva de produs. Reîncarcă pagina și încearcă din nou.')
   if (!result.ok) return result
   await removeFromDisk(result.data.removedKeys, options.root)
   await revalidateCatalog(ctx.db, result.data.slugs)

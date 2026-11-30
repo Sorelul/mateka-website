@@ -10,8 +10,20 @@
 export const TEAM_ROLES = ['vanzari', 'depozit', 'vede', 'admin', 'altfel'] as const
 export type TeamRole = (typeof TEAM_ROLES)[number]
 
-/** Modulele cu drepturi pe bife. „echipa” nu e aici: o vede doar administratorul. Stoc, flotă = intrări noi. */
-export const PERMISSION_MODULES = ['cereri', 'clienti', 'produse', 'categorii', 'furnizori', 'setari'] as const
+/**
+ * Modulele cu drepturi pe bife. „echipa” nu e aici: o vede doar administratorul.
+ * Un modul nou cere și o migrare care completează drepturile colegilor cu rol (docs/admin-nou/schema.md).
+ */
+export const PERMISSION_MODULES = [
+  'cereri',
+  'clienti',
+  'produse',
+  'categorii',
+  'furnizori',
+  'setari',
+  'stoc',
+  'flota',
+] as const
 export type PermissionModule = (typeof PERMISSION_MODULES)[number]
 
 export const PERMISSION_ACTIONS = ['read', 'create', 'update', 'delete'] as const
@@ -112,8 +124,32 @@ export type OfferSendItem = {
   lengthM: number | null
   volumeM3: number | null
   priceBasis: PriceBasis
+  /** Prețul plătit de client. */
   unitPriceBani: number
   lineTotalBani: number
+  /**
+   * Prețul standard, doar la un rând cu reducere (apare tăiat, lângă `unitPriceBani`). Îl scrie un om.
+   * Lipsește la trimiterile de dinainte de reduceri.
+   */
+  listUnitPriceBani?: number | null
+  /** Valoarea rândului la prețul standard, calculată ca `lineTotalBani`. */
+  listLineTotalBani?: number | null
+}
+
+/** Datele firmei de pe ofertă, cum erau la trimitere. */
+export type OfferCompany = {
+  /** Gol dacă „Date de pe site” nu are încă numele firmei; PDF-ul scrie atunci doar „Mateka Pro Distribution”. */
+  name: string | null
+  /** Codul fiscal, cu RO la plătitorii de TVA. */
+  cif: string | null
+  regCom: string | null
+  registeredAddress: string | null
+  /** Capitalul social („200 lei”); lipsește la trimiterile de dinainte. */
+  shareCapital?: string | null
+  /** Adresa depozitului, de unde se ridică marfa. */
+  depotAddress: string | null
+  phones: string[]
+  email: string | null
 }
 
 /** Ce a primit clientul la o trimitere: rândurile, livrarea, transportul și mesajul. */
@@ -125,7 +161,38 @@ export type OfferSendContent = {
   deliveryCostBani: number
   note: string | null
   validDays: number | null
+  /** Lipsește la trimiterile de dinainte de PDF. */
+  company?: OfferCompany | null
+  /** Clientul, cum era scris pe cerere la trimitere; lipsește la trimiterile de dinainte de PDF. */
+  client?: OfferClient | null
 }
+
+/** Cui i s-a trimis oferta (din contactul cererii). */
+export type OfferClient = {
+  name: string
+  phone: string | null
+  email: string | null
+}
+
+// ——— Stoc ———
+
+/**
+ * Felul unei mișcări de stoc. Mișcările nu se schimbă și nu se șterg; o greșeală se întoarce cu o anulare.
+ * intrare: a venit marfă (cantitate > 0); iesire: a plecat marfă (< 0);
+ * inventar: s-a numărat stocul (cantitatea = diferența față de ce scria, poate fi 0);
+ * anulare: opusul unei mișcări greșite (`reversesId`).
+ */
+export const STOCK_MOVEMENT_KINDS = ['intrare', 'iesire', 'inventar', 'anulare'] as const
+export type StockMovementKind = (typeof STOCK_MOVEMENT_KINDS)[number]
+
+// ——— Mașini (flotă) ———
+
+export const VEHICLE_KINDS = ['camion', 'duba', 'autoturism', 'stivuitor', 'remorca', 'altul'] as const
+export type VehicleKind = (typeof VEHICLE_KINDS)[number]
+
+/** Actele cu termen. iscir: autorizarea stivuitorului. altul: cu `label` („Verificare extinctor”). */
+export const VEHICLE_DOCUMENT_KINDS = ['itp', 'rca', 'casco', 'rovinieta', 'iscir', 'altul'] as const
+export type VehicleDocumentKind = (typeof VEHICLE_DOCUMENT_KINDS)[number]
 
 /** De unde a venit cererea de pe site. Fără IP: amprenta lui stă în coloana `ipHash`. */
 export type QuoteRequestSource = {
@@ -142,7 +209,11 @@ export type SitePhone = { number: string; label?: string }
 
 // ——— Istoric ———
 
-/** Ce fel de lucru s-a schimbat. Un modul nou (stoc, flotă) adaugă o valoare aici. */
+/**
+ * Ce fel de lucru s-a schimbat. Un modul nou adaugă o valoare aici.
+ * stock: stocul minim al unui produs (entityId = produsul); mișcările sunt ele însele istoricul.
+ * vehicle: mașina și actele ei (entityId = mașina).
+ */
 export const AUDIT_ENTITIES = [
   'product',
   'category',
@@ -152,6 +223,8 @@ export const AUDIT_ENTITIES = [
   'quote_request',
   'user',
   'site_settings',
+  'stock',
+  'vehicle',
 ] as const
 export type AuditEntity = (typeof AUDIT_ENTITIES)[number]
 

@@ -27,7 +27,7 @@ import { z } from 'zod'
 
 import { idSchema } from '../services/context'
 import { PRICE_UNITS, PRICE_UNIT_LABELS, PRODUCT_LIMITS, parseLength } from './products'
-import { isValidEmail, parsePriceBani, parseQuantity, quantityProblem, REQUEST_LIMITS } from './requests-math'
+import { isValidEmail, parseDiscountPercent, parsePriceBani, parseQuantity, quantityProblem, REQUEST_LIMITS } from './requests-math'
 
 // Calculele (fără zod), aici și ele: cine are deja formularele nu mai importă din două locuri.
 export * from './requests-math'
@@ -144,6 +144,8 @@ const oneLine = (value: string) => value.replace(/\s+/g, ' ').trim()
 
 const QUANTITY_MESSAGE = 'Scrie cantitatea, de exemplu 20 sau 2,5.'
 const PRICE_MESSAGE = 'Prețul nu arată bine. Scrie-l ca 1.450,50 (sau lasă gol).'
+const LIST_PRICE_MESSAGE = 'Prețul standard nu arată bine. Scrie-l ca 1.450,50 (sau lasă gol, fără reducere).'
+const PERCENT_MESSAGE = 'Scrie reducerea în procente, de exemplu 10 sau 7,5 (mai puțin de 100).'
 const LENGTH_MESSAGE = `Scrie lungimea în metri, de exemplu 4 sau 4,5 (cel mult ${PRODUCT_LIMITS.maxLengthM} m).`
 const SECTION_MESSAGE = 'Scrie grosimea și lățimea în cm, de exemplu 2,5 și 15.'
 
@@ -282,10 +284,36 @@ export const requestLineSchema = z.discriminatedUnion(
 )
 export type RequestLineInput = z.output<typeof requestLineSchema>
 
+/** Prețul standard (reducerea), în lei; gol = fără reducere pe rând. */
+const listPriceField = z
+  .union([z.number(), z.string(), z.null()], { error: LIST_PRICE_MESSAGE })
+  .transform((value, ctx) => {
+    const bani = parsePriceBani(value)
+    if (bani === undefined || (bani !== null && bani > REQUEST_LIMITS.maxUnitPriceBani)) {
+      ctx.addIssue({ code: 'custom', message: LIST_PRICE_MESSAGE })
+      return z.NEVER
+    }
+    return bani
+  })
+
+/** Reducerea în procente pusă pe toate rândurile cu preț standard: între 0,01 și 99,99, cel mult două zecimale. */
+export const discountPercentField = z
+  .union([z.number(), z.string()], { error: PERCENT_MESSAGE })
+  .transform((value, ctx) => {
+    const percent = parseDiscountPercent(value)
+    if (percent === null) {
+      ctx.addIssue({ code: 'custom', message: PERCENT_MESSAGE })
+      return z.NEVER
+    }
+    return percent
+  })
+
 /** Schimbarea unui rând: doar ce s-a trimis se schimbă. */
 export const requestLineChangeSchema = z.object({
   quantity: quantityField.optional(),
   unitPrice: priceField.optional(),
+  /** Prețul standard (tăiat pe ofertă); gol = fără reducere. Nu se ia niciodată din catalog. */
+  listUnitPrice: listPriceField.optional(),
   priceBasis: z.enum(PRICE_BASES, { error: 'Alege pe ce e prețul: m³ sau bucată.' }).optional(),
   lengthM: lengthField.optional(),
   label: z
@@ -317,17 +345,24 @@ export const offerFieldsSchema = z.object({
     )
     .optional(),
   note: optionalText('Mesajul pentru client', REQUEST_LIMITS.offerNote).optional(),
+  /** Pe rânduri: doar ce s-a trimis se schimbă (prețul, felul lui, prețul standard). */
   prices: z
     .array(
       z.object({
         itemId: idSchema,
-        unitPrice: priceField,
+        unitPrice: priceField.optional(),
         priceBasis: z.enum(PRICE_BASES, { error: 'Alege pe ce e prețul: m³ sau bucată.' }).optional(),
+        listUnitPrice: listPriceField.optional(),
       }),
       { error: 'Prețurile nu arată bine. Reîncarcă pagina.' },
     )
     .max(REQUEST_LIMITS.lines, 'Prea multe rânduri deodată.')
     .optional(),
+  /**
+   * „Pune reducerea”: pe fiecare rând cu preț standard, prețul devine standardul minus atâtea procente
+   * (`priceAfterPercent`). Rândurile fără preț standard rămân cum sunt.
+   */
+  discountPercent: discountPercentField.optional(),
 })
 export type OfferFields = z.output<typeof offerFieldsSchema>
 

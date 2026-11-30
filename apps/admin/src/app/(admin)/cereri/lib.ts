@@ -141,22 +141,33 @@ export type LiveLine = {
   quantity: number
   unitPriceBani: number | null
   priceBasis: PriceBasis
+  /** Prețul standard (reducerea); null = fără. */
+  listUnitPriceBani?: number | null
 }
 
-/** Ce scrie omul acum, încă nesalvat: prețul, cantitatea și felul prețului pe rânduri, transportul, livrarea. */
+/**
+ * Ce scrie omul acum, încă nesalvat: prețul, cantitatea, felul prețului și prețul standard pe rânduri,
+ * transportul, livrarea.
+ */
 export type OfferDrafts = {
   prices: Record<number, string>
   quantities: Record<number, string>
   bases: Record<number, PriceBasis>
+  listPrices?: Record<number, string>
   deliveryCost?: string
   delivery?: DeliveryMode
 }
 
-export const EMPTY_DRAFTS: OfferDrafts = { prices: {}, quantities: {}, bases: {} }
+export const EMPTY_DRAFTS: OfferDrafts = { prices: {}, quantities: {}, bases: {}, listPrices: {} }
+
+/** Sunt prețuri, cantități sau alte căsuțe ale rândurilor încă nesalvate. */
+export const hasLineDrafts = (drafts: OfferDrafts): boolean =>
+  [drafts.prices, drafts.quantities, drafts.bases, drafts.listPrices ?? {}].some((record) => Object.keys(record).length > 0)
 
 /**
  * Totalul ofertei din rândurile salvate plus ce scrie omul acum (ca pe ecranul aprobat: „Totalul se face
- * singur”). Un preț care nu se poate citi lasă rândul fără valoare.
+ * singur”), cu reducerea (prețul standard). Un preț care nu se poate citi lasă rândul fără valoare; un preț
+ * standard care nu se poate citi, fără reducere.
  */
 export const liveQuote = (
   lines: readonly LiveLine[],
@@ -166,9 +177,11 @@ export const liveQuote = (
   const items = lines.map((line) => {
     const priceText = drafts.prices[line.id]
     const quantityTextDraft = drafts.quantities[line.id]
+    const listText = drafts.listPrices?.[line.id]
     const price = priceText === undefined ? line.unitPriceBani : (readLei(priceText) ?? null)
+    const listPrice = listText === undefined ? (line.listUnitPriceBani ?? null) : (readLei(listText) ?? null)
     const quantity = quantityTextDraft === undefined ? line.quantity : (parseQuantity(quantityTextDraft) ?? line.quantity)
-    return { ...line, unitPriceBani: price, quantity, priceBasis: drafts.bases[line.id] ?? line.priceBasis }
+    return { ...line, unitPriceBani: price, listUnitPriceBani: listPrice, quantity, priceBasis: drafts.bases[line.id] ?? line.priceBasis }
   })
   const delivery = drafts.delivery ?? saved.delivery
   const costText = drafts.deliveryCost
@@ -244,7 +257,7 @@ export const createSaveQueue = (
 }
 
 /** Ciorna unei căsuțe se șterge doar dacă e încă textul trimis (dacă omul a scris altceva între timp, rămâne). */
-export const withoutDraftIfSame = <T,>(record: Record<number, T>, id: number, sent: T): Record<number, T> => {
+export const withoutDraftIfSame = <T,>(record: Record<number, T>, id: number, sent: T | undefined): Record<number, T> => {
   if (record[id] !== sent) return record
   const next = { ...record }
   delete next[id]
@@ -280,8 +293,19 @@ export const createSentValues = () => {
       if (version !== null) saved.set(field, { value, version })
       if (sending.get(field)?.token === token) sending.delete(field)
     },
+    /**
+     * O salvare a mai multor rânduri deodată (reducerea în procente, „Scoate reducerea”, prețurile din
+     * catalog) sau una care a schimbat și alt câmp (felul prețului golește prețul standard): valoarea de pe
+     * server după ea, ca un text scris înapoi la valoarea de dinainte să nu pară neschimbat.
+     */
+    record: (field: string, value: string, version: number) => {
+      const mine = saved.get(field)
+      if (!mine || mine.version < version) saved.set(field, { value, version })
+    },
   }
 }
+
+export type SentValues = ReturnType<typeof createSentValues>
 
 /** Ce a schimbat omul la contact și încă nu s-a confirmat salvat: o salvare nouă pleacă de la ele. */
 export const mergeContactEdits = <T extends object>(edited: Partial<T>, patch: Partial<T>): Partial<T> => ({ ...edited, ...patch })
