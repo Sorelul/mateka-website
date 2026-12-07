@@ -1,7 +1,9 @@
 'use client'
 
+import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 
+import { COOKIES_ANCHOR, PRIVACY_PATH } from '@/app/(frontend)/_legal/legal'
 import { Button } from '@/components/ui/button'
 import { onConsentSettingsOpen, openConsentSettings, saveConsent, useConsent } from '@/lib/consent'
 
@@ -41,7 +43,13 @@ export function CookieBanner({ tools }: { tools: string[] }) {
         <p className="text-[15px] leading-relaxed text-[#e6e0d5]">
           <strong className="text-paper">Statistici, nu reclame.</strong> Cu acordul tău, folosim {tools.join(' și ')} ca
           să vedem cum e folosit site-ul: ce pagini se citesc și ce se caută. Așa îl facem mai bun. Poți schimba oricând
-          din „Setări cookie-uri”, jos în pagină.
+          din „Setări cookie-uri”, jos în pagină.{' '}
+          <Link
+            href={`${PRIVACY_PATH}#${COOKIES_ANCHOR}`}
+            className="font-semibold text-paper underline underline-offset-2 hover:text-white"
+          >
+            Ce cookie-uri folosim
+          </Link>
         </p>
         <div className="grid grid-cols-2 gap-2.5">
           <Button type="button" size="lg" onClick={() => choose('granted')}>

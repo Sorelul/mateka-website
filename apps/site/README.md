@@ -114,7 +114,7 @@ Evenimentele trimise, ca să se vadă ce caută și ce vor oamenii:
 
 În Clarity, aceleași evenimente filtrează înregistrările (de exemplu: sesiunile cu o căutare fără rezultate).
 
-Banner-ul trebuie să trimită spre politica de cookie-uri când există pagina (e pe lista dinaintea lansării).
+Bannerul are linkul „Ce cookie-uri folosim”, spre secțiunea despre cookie-uri din pagina de confidențialitate.
 
 ID-urile `NEXT_PUBLIC_*` intră în cod la build: pe Plesk trebuie puse în variabilele de mediu înainte de `npm run build`, nu doar înainte de pornire. Formularul de ofertă e mascat în Clarity (`data-clarity-mask`), ca înregistrările să nu arate numele, telefonul sau adresa clientului.
 

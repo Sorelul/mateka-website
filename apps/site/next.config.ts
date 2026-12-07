@@ -20,6 +20,22 @@ const nextConfig: NextConfig = {
       bodySizeLimit: '11mb',
     },
   },
+  async headers() {
+    const headers = [
+      // Site-ul nu se pune în iframe-ul altui site (clickjacking).
+      { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+      { key: 'Content-Security-Policy', value: "frame-ancestors 'self'" },
+      // Browserul nu ghicește tipul fișierelor (pozele de la /poze rămân poze).
+      { key: 'X-Content-Type-Options', value: 'nosniff' },
+      { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+    ]
+    // Doar în producție (pe server e https): browserul ține minte un an să vină doar pe https.
+    // Fără includeSubDomains: privește doar domeniul site-ului, nu și subdomeniile.
+    if (process.env.NODE_ENV === 'production') {
+      headers.push({ key: 'Strict-Transport-Security', value: 'max-age=31536000' })
+    }
+    return [{ source: '/:path*', headers }]
+  },
   // Adrese de pe site-ul vechi care nu au corespondent 1:1 (restul păstrează aceeași formă).
   async redirects() {
     return [
