@@ -17,12 +17,12 @@ Pe domeniu e acum site-ul vechi, un WordPress, chiar pe serverul acesta. Domeniu
 
 ## Ce trebuie să existe
 
-- Extensiile **Git** și **Node.js** în Plesk.
-- Node.js instalat din Plesk: pe ramura 22, cel puțin `22.13.0`; altfel 24 sau mai nou (`engines` din `package.json`; cerința vine din dependențe: `sanitize-html` cere 22.12, uneltele de lint 22.13, iar Vitest și jsdom nu merg pe 23). Cel mai bine, ultima versiune de pe ramură. Versiunea exactă se vede cu `/opt/plesk/node/22/bin/node -v` (sau `/24/`). De verificat pe server.
-- O bază Postgres (local îi spunem `mateka_app`), cu utilizatorul ei. Din Plesk: **Databases** → **Add Database**. Din ea citesc și scriu și site-ul, și adminul, amândouă prin `DATABASE_URL`. Utilizatorul trebuie să poată crea tabele și scheme în ea (migrările fac schema `drizzle`); de obicei Plesk îl face proprietarul bazei. De verificat pe server.
-- Postgres pe server cel puțin 17, ca baza locală (copia ei se pune pe server cu `pg_restore`, vezi „Primul deploy”). Versiunile se văd cu `psql --version`, `pg_restore --version` și, în bază, `SELECT version();`. De verificat pe server; dacă e mai veche, copia se face altfel (text SQL, vezi „Dacă Postgres-ul serverului e mai vechi de 17” la „Primul deploy”).
+- Extensiile **Git** și **Node.js** în Plesk. Există, iar abonamentul are voie la Git, Node.js și sarcini programate (văzut în Plesk pe 10 decembrie 2026).
+- Node.js instalat din Plesk: pe ramura 22, cel puțin `22.13.0`; altfel 24 sau mai nou (`engines` din `package.json`; cerința vine din dependențe: `sanitize-html` cere 22.12, uneltele de lint 22.13, iar Vitest și jsdom nu merg pe 23). Pe server e instalat `22.23.5`, în `/opt/plesk/node/22/bin/node` (**Node.js** → **Node versions**, 10 decembrie 2026): se folosește acesta. 23 nu merge, iar 24 nu e nevoie să fie instalat.
+- O bază Postgres (local îi spunem `mateka_app`), cu utilizatorul ei. Din Plesk: **Databases** → **Add Database**, iar la **Database server** se alege `localhost:5432 (PostgreSQL, v16.16)`: implicit Plesk propune MariaDB. Din ea citesc și scriu și site-ul, și adminul, amândouă prin `DATABASE_URL`. Utilizatorul trebuie să poată crea tabele și scheme în ea (migrările fac schema `drizzle`). Plesk **nu** îl face proprietarul bazei (văzut pe 10 decembrie 2026: copia s-a oprit la `CREATE SCHEMA drizzle` cu `permission denied for database`). Deci, după **Add Database**, din terminalul de root (Tools & Settings → **SSH Terminal**): `sudo -u postgres psql -d template1 -c 'ALTER DATABASE <nume_baza> OWNER TO <utilizator_baza>;'`. Cu `-d template1`, nu cu baza implicită `postgres`, nu se cere parolă și nu se schimbă nimic în configurare. Regula pusă de Plesk în `pg_hba.conf` (`local samegroup all password`) cere parolă doar când baza are numele unui rol din care face parte utilizatorul. Altfel se aplică regula Ubuntu `local all postgres peer`. Tot din root, copia se poate pune fără parola bazei: `sudo -u postgres psql -q -d <nume_baza> -v ON_ERROR_STOP=1 --single-transaction -c 'SET ROLE <utilizator_baza>' -f - < mateka_app.sql`. Tabelele ies tot ale utilizatorului bazei.
+- Postgres-ul serverului e **16.16** (Tools & Settings → **Database Servers**, 10 decembrie 2026), mai vechi decât baza locală (17). Copia bazei se face deci ca text SQL: la „Primul deploy”, varianta „Dacă Postgres-ul serverului e mai vechi de 17”. De încercat întâi local, cu un Postgres 16 în Docker.
 - **Înainte de primul build al site-ului**, baza trebuie umplută cu copia bazei locale și folderul de fișiere (`STORAGE_DIR`) cu fișierele locale (pașii sunt la „Primul deploy”). Site-ul își pregătește paginile din bază la build: pe o bază goală, build-ul iese cu un catalog gol, care rămâne până la următorul anunț de la admin sau cel mult 5 minute.
-- Utilizatorul de sistem al abonamentului are acces la shell (`/bin/bash`, nu „chrooted”), ca acțiunile de deploy să vadă `/opt/plesk/node`. De verificat pe server.
+- Utilizatorul de sistem al abonamentului (`matekauser`, folosit și de `soft.<domeniu>`) are acces la shell (`/bin/bash`, nu „chrooted”), ca acțiunile de deploy să vadă `/opt/plesk/node`. Era **Forbidden** și a fost pus pe `/bin/bash` pe 10 decembrie 2026 (domeniul → **Hosting Settings** → **SSH access**). De atunci, pașii „din SSH” se pot face și din browser: domeniul → **Dashboard** → **SSH Terminal**. Tot atunci, din terminal: utilizatorul vede `/opt/plesk/node/22/bin/node` (`v22.23.5`, cu npm `10.9.9`), iar `psql`, `pg_dump` și `pg_restore` sunt în `/usr/bin`, versiunea 16.16.
 
 ## 1. Subdomeniul `admin.`
 
@@ -108,7 +108,7 @@ Pe domeniul principal (site-ul):
 ```nginx
 passenger_min_instances 1;
 ```
-De verificat pe server, cu `passenger-status`, câte procese are site-ul. Plesk poate să nu lase directiva aici; atunci rămâne plasa de 5 minute.
+De verificat pe server, cu `passenger-status`, câte procese are site-ul. Plesk poate să nu lase directiva aici; atunci rămâne plasa de 5 minute. Domeniul are nginx în fața lui Apache (**Proxy mode** bifat la **Apache & nginx Settings**), deci de verificat pe probă, cu același mod, că directiva e primită și are efect. Dacă nu, varianta pentru Apache e `PassengerMinInstances 1`, la **Additional directives for HTTP** și **for HTTPS**.
 
 Pe `admin.<domeniu>`:
 
@@ -190,7 +190,7 @@ Ordinea contează: **întâi baza și fișierele, apoi cele două `.env`, apoi p
 
 ### Baza și fișierele (o singură dată, înainte de primul deploy)
 
-Pe server ajung exact datele de pe calculatorul local: baza `mateka_app` (catalogul, datele de pe site, clienții, conturile colegilor și istoricul) și folderul `storage/` de la rădăcina repo-ului (pozele și fișierele clienților). Baza se copiază cu `pg_dump -Fc` și se pune pe server cu `pg_restore --no-owner`.
+Pe server ajung exact datele de pe calculatorul local: baza `mateka_app` (catalogul, datele de pe site, clienții, conturile colegilor și istoricul) și folderul `storage/` de la rădăcina repo-ului (pozele și fișierele clienților). Baza se copiază cu `pg_dump -Fc` și se pune pe server cu `pg_restore --no-owner`. Pe serverul nostru, cu Postgres 16, se folosește varianta text, de la „Dacă Postgres-ul serverului e mai vechi de 17” (mai jos).
 
 Ambele fișiere au date de clienți (nume, telefoane), iar copia bazei are și conturile colegilor. Local stau doar în `backup/` (e în `.gitignore`); pe server, doar în folderul abonamentului, nu în `httpdocs`, cu drepturi `600`, și se șterg după verificare.
 
@@ -387,9 +387,17 @@ Nu trimite conținutul fișierelor `.env` și nici valorile variabilelor: au par
 
 ### Ce e acum pe domeniu
 
-Văzut din afară, pe 10 decembrie 2026:
+Văzut din afară și în Plesk, pe 10 decembrie 2026:
 
-- **WordPress**, cu WooCommerce și All in One SEO, pe Plesk-ul acesta (PHP 8.3). Fișierele lui stau, cel mai probabil, în `httpdocs`, iar baza lui e în Plesk, la Databases. De verificat pe server.
+- **Serverul**: Plesk Obsidian 18.0.82 pe Ubuntu 24.04, cu numele `zmxserv.com`. Panoul e la `https://zmxserv.com:8443`; pe `https://<domeniu>:8443` browserul dă eroare de certificat. Pe server sunt în jur de 70 de site-uri, deci butoanele care țin de tot serverul nu se ating de aici: actualizarea Plesk, instalarea sau ștergerea versiunilor de Node, actualizarea MariaDB.
+- **WordPress** 7.2, cu WooCommerce și All in One SEO, în `httpdocs` (PHP 8.3, FastCGI). Baza lui e `wp_tbntf`, în MariaDB.
+- Tot în abonament, de **neatins**: subdomeniul `soft.<domeniu>` (oprit), baza MariaDB `neo_mateka_db` (17 tabele, nelegată de niciun site) și repo-ul `git/MatekaInternalApp.git` din folderul abonamentului. Par să fie aplicația internă veche (PHP). Nu țin de site-ul nou.
+- **Setările domeniului**, de pus înapoi dacă te întorci (vezi „Dacă trebuie să te întorci”):
+  - **Hosting Settings**: Document root `httpdocs`; Preferred domain **None**; SSL bifat; redirectul HTTP → HTTPS **nebifat**.
+  - **Apache & nginx Settings**: **Proxy mode** bifat; **nginx caching** nebifat; nicio directivă în plus, nici la Apache, nici la nginx.
+- Certificatul Let's Encrypt acoperă `<domeniu>`, `www.`, `webmail.` și `soft.`, se reînnoiește singur și e valabil până pe 5 februarie 2027. Pentru `admin.` și pentru probă se fac certificate noi.
+- Pe domeniu nu există încă repo Git, nici sarcini programate, iar Node.js nu e pornit.
+- **Backup**: serverul face zilnic, la 02:00, un backup complet (configurație și conținut), pe un FTP, cu ultimele 9 păstrate.
 - **DNS-ul** e tot în Plesk-ul acesta: `ns1` și `ns2.<domeniu>` arată spre același server. **Mailul** e și el aici: MX-ul e `mail.<domeniu>`, pe același server.
 - Adresa de bază e `https://<domeniu>`, fără www. Trimiterile de pe `www.` și de pe `http://` le face acum WordPress. După mutare trebuie să le facă Plesk („Seara mutării”, pasul 4).
 - WordPress-ul are Google Analytics (o etichetă Google în pagină).
@@ -406,13 +414,13 @@ Deci la mutare **nu se schimbă DNS-ul** și **mailul nu se atinge**. Se schimb�
 - **Adresa de răspuns:** emailurile către clienți au ca adresă de răspuns emailul de contact din „Date de pe site”. Dacă acela e gol, clientul răspunde la `EMAIL_FROM_ADDRESS` (de exemplu `cereri@<domeniu>`). Emailul de contact trebuie completat oricum. Dacă vrei ca și răspunsurile la `cereri@` să ajungă undeva, fă-l în **Mail** ca redirecționare spre adresa depozitului.
 - **Google Analytics:** folosește proprietatea GA4 de acum, ca istoricul să continue. `NEXT_PUBLIC_GA_ID` e ID-ul de măsurare `G-…`, din GA4 → Admin → Data streams, nu eticheta `GT-…` din pagina WordPress.
 - **Search Console:** dacă proprietatea e verificată prin WordPress (un plugin, o etichetă în pagină sau un fișier în `httpdocs`), verificarea se pierde la mutare. Fă din timp o proprietate de tip **Domain**, verificată printr-un TXT în Plesk, la **DNS Settings**.
-- **Textele legale și datele firmei:** aprobate de proprietar înainte ca site-ul să fie public. Pagina de confidențialitate are nevoie și de numele furnizorului serverului (serverul se numește `srv.ynscloud.com`; de confirmat cine e furnizorul).
+- **Textele legale și datele firmei:** aprobate de proprietar înainte ca site-ul să fie public. Pagina de confidențialitate are nevoie și de numele furnizorului serverului (serverul se numește `zmxserv.com`; de confirmat cine e furnizorul). SPF-ul domeniului pomenește încă `srv.ynscloud.com`, care nu mai există în DNS. Nu strică mailul, pentru că serverul e prins de `+a` și `+mx`, dar se poate scoate.
 
 ### Backup la WordPress
 
 Înainte de primul lucru făcut pe server:
 
-1. **Backup Manager** (din abonament) → **Back Up**: tot abonamentul (configurația, fișierele, bazele și mailul). Apoi **Download**, pe calculator. De verificat pe server unde e Backup Manager în versiunea de Plesk.
+1. **Backup Manager** (din abonament) → **Back Up**: tot abonamentul (configurația, fișierele, bazele și mailul). Apoi **Download**, pe calculator. Backup Manager e la domeniu → **Dashboard** → **Backup & Restore**. Backup-ul zilnic al serverului nu îl înlocuiește pe acesta: copia descărcată e a ta și știi exact când e făcută.
 2. Notează ce are WordPress-ul și n-are site-ul nou: mesaje din formularele de contact, comenzi sau clienți WooCommerce, pagini. Rămân toate în baza WordPress, care nu se șterge la mutare.
 
 ### Lista adreselor vechi
@@ -427,7 +435,7 @@ locs https://<domeniu>/sitemap.xml > harta-wordpress.txt
 wc -l adrese-wordpress.txt
 ```
 
-Pe 10 decembrie 2026 ieșeau 284 de adrese. Verificarea, pentru orice adresă de site (pe probă și după mutare):
+Pe 10 decembrie 2026 ieșeau 284 de adrese. Lista de atunci e păstrată local, în `backup/adrese-wordpress-20261210.txt` (nu e în git). Fără SSH pe server, `verifica` merge și local, în Git Bash, cu lista aceasta. Verificarea, pentru orice adresă de site (pe probă și după mutare):
 
 ```bash
 verifica() { sed "s#^https://<domeniu>/#$1/#" adrese-wordpress.txt | while read -r u; do c=$(curl -s -o /dev/null -L --max-redirs 5 -w '%{http_code}' "$u"); [ "$c" = 200 ] || echo "$c $u"; done; }
@@ -462,12 +470,13 @@ Cererile de pe site vin în continuare pe WordPress, până la mutare.
 2. Înainte de orice schimbare:
    - încă un backup al WordPress-ului (ca la „Backup la WordPress”);
    - verifică că `adrese-wordpress.txt` există (vezi „Lista adreselor vechi”);
-   - notează (sau fă capturi) setările de acum ale domeniului principal, ca să le poți pune înapoi: **Hosting Settings** (Document root, Preferred domain, PHP), **Apache & nginx Settings** (directivele în plus, dacă sunt, și dacă e bifat **nginx caching**).
+   - verifică (sau fă capturi) că setările domeniului principal sunt încă cele de la „Ce e acum pe domeniu”. Dacă s-a schimbat ceva între timp, notează noile valori: pe ele le pui înapoi.
 3. Git → **Deploy now**: un build proaspăt, cu datele de acum. Logul trebuie să se termine fără erori.
 4. Pe domeniul principal, în Plesk:
    - **Hosting Settings** → **Preferred domain**: `<domeniu>`, fără www;
    - redirectul **Permanent SEO-safe 301 redirect from HTTP to HTTPS** bifat (la **Hosting Settings** sau la **SSL/TLS Certificates**, după versiunea de Plesk);
-   - **Apache & nginx Settings** → **Additional nginx directives**: `passenger_min_instances 1;` (vezi secțiunea 4). Directivele puse acolo pentru WordPress (rescrieri, cache), dacă sunt, se scot. Dacă **nginx caching** e bifat, se debifează: site-ul își face singur cache-ul.
+   - **Apache & nginx Settings** → **Additional nginx directives**: `passenger_min_instances 1;` (sau varianta pentru Apache, după cum a ieșit pe probă; vezi secțiunea 4). Pe 10 decembrie 2026 nu erau directive pentru WordPress și **nginx caching** era nebifat. Dacă între timp a apărut ceva, se scoate: site-ul își face singur cache-ul.
+   - Ambele trimiteri (de pe `www.` și de pe `http://`) trebuie pornite acum, pentru că până acum le făcea WordPress-ul.
 5. Extensia Node.js pe domeniul principal: câmpurile și variabilele de la secțiunea 4, apoi **Enable Node.js** și **Restart App**. Din clipa asta, domeniul arată site-ul nou.
 6. La admin: `SITE_REVALIDATE_URL=https://<domeniu>/api/revalidate`, în extensia de la `admin.` și în `mateka/.env`, apoi **Restart App** la admin. De acum, ce se schimbă în admin ajunge pe site pe loc. Ce s-a schimbat între pasul 3 și acum apare singur, în cel mult 5 minute.
 7. Verificări:
@@ -488,8 +497,8 @@ Cererile de pe site vin în continuare pe WordPress, până la mutare.
 ### Dacă trebuie să te întorci
 
 1. Extensia Node.js pe domeniul principal → **Disable Node.js**.
-2. **Hosting Settings** → **Document root** înapoi la ce ai notat în seara mutării, la pasul 2 (de obicei `httpdocs`). De verificat pe server dacă Plesk îl pune singur înapoi la pasul 1.
-3. Directivele nginx și **nginx caching**, înapoi cum le-ai notat.
+2. **Hosting Settings** → **Document root** înapoi la `httpdocs` (sau la ce ai notat în seara mutării, la pasul 2). De verificat pe server dacă Plesk îl pune singur înapoi la pasul 1.
+3. **Apache & nginx Settings**: directivele în plus se scot (pe 10 decembrie 2026 nu era niciuna), **nginx caching** rămâne nebifat, **Proxy mode** rămâne bifat.
 
 WordPress-ul revine cum era: fișierele și baza lui n-au fost atinse. Preferred domain și redirectul spre https pot rămâne, pentru că fac același lucru ca WordPress-ul. Cererile trimise pe site-ul nou între timp rămân în admin.
 
@@ -497,6 +506,9 @@ WordPress-ul revine cum era: fișierele și baza lui n-au fost atinse. Preferred
 
 - Timp de două săptămâni, urmărește Search Console → **Pages** → „Not found (404)” și logul aplicației. Pentru adresele vechi care lipsesc se adaugă trimiteri în `apps/site/next.config.ts`.
 - Pozele de pe WordPress (`/wp-content/uploads/…`) dau 404 după mutare, de exemplu cele din Google Images. Dacă în Search Console apar multe, ele se pot trimite la `/poze/<id>`: legătura dintre adresa veche și poza nouă e în `files.source_url`. Pentru asta trebuie scris puțin cod.
-- WordPress-ul rămâne oprit și neatins una-trei luni. Apoi faci un ultim backup (descărcat) și îl ștergi din **WP Toolkit**, cu fișierele din `httpdocs` și cu baza lui. Domeniul și abonamentul rămân.
+- WordPress-ul rămâne oprit și neatins una-trei luni. Apoi faci un ultim backup (descărcat) și îl ștergi. Domeniul și abonamentul rămân.
+  - **Nu cu „Uninstall WordPress” din WP Toolkit.** După schimbarea Document root, WP Toolkit mută singur evidența WordPress-ului pe noul folder (`/mateka/apps/site/public`) și îl arată ca „Broken WordPress site”. „Uninstall” ar șterge acolo, adică fișierele site-ului nou. Văzut pe 10 decembrie 2026.
+  - Cum se face: **Detach from WP Toolkit** (nu șterge nimic), apoi baza WordPress-ului din **Databases** → coșul de gunoi, apoi conținutul din `httpdocs` din SSH: `find httpdocs -mindepth 1 -delete`. Folderul `httpdocs` rămâne, gol.
+  - Pe 11 decembrie 2026, la cererea proprietarului, WordPress-ul a fost șters așa chiar în seara mutării: `wp_tbntf` și `httpdocs` (1,1 GB). Copia lui rămâne doar în backup-ul de noapte al serverului (ultimele 9 zile). Folderul `wordpress-backups` din abonament (backup-uri WordPress din 2023) n-a fost atins.
 - Proba se șterge după ce mutarea a mers: subdomeniile `staging.` și `admin-staging.`, baza lor și folderele `mateka-staging` și `STORAGE_DIR`-ul probei.
-- **Backup programat:** **Backup Manager** → **Schedule**, zilnic, pentru tot abonamentul. Prinde baza Postgres, `storage/`, `mateka/` cu cele două `.env` și mailul. De verificat pe server că baza Postgres apare în backup. Cel mai bine, și o copie în afara serverului (**Remote Storage** în Backup Manager: FTP sau S3).
+- **Backup:** serverul face deja, zilnic la 02:00, un backup complet pe un FTP (vezi „Ce e acum pe domeniu”). Ar trebui să prindă baza Postgres, `storage/`, `mateka/` cu cele două `.env` și mailul. După primul backup de după deploy, verifică în **Backup Manager** că baza Postgres a abonamentului apare în el.
