@@ -5,6 +5,7 @@ import {
   MapPin,
   Package,
   PaintRoller,
+  Phone,
   Sailboat,
   Truck,
   Warehouse,
@@ -68,10 +69,10 @@ export default async function HomePage() {
       <JsonLd data={businessJsonLd(settings, phones)} />
 
       {/* Hero */}
-      <section className="flex flex-wrap bg-ink text-paper">
-        <div className="flex min-w-0 flex-[1_1_520px] flex-col justify-center gap-6 px-4 py-12 sm:px-10 lg:px-16 lg:py-20">
-          <p className="eyebrow text-ink-muted">Depozit de cherestea · Tulcea · din 2014</p>
-          <h1 className="display text-[clamp(2.75rem,5.6vw,5.25rem)] text-balance">
+      {/* Textul începe pe aceeași margine ca logo-ul și secțiunile de dedesubt (containerul de 80rem). */}
+      <section className="grid bg-ink text-paper lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+        <div className="flex min-w-0 flex-col justify-center gap-6 px-4 py-10 sm:px-6 sm:py-14 lg:py-20 lg:pr-12 lg:pl-[max(2rem,calc((100vw-80rem)/2+2rem))]">
+          <h1 className="display text-[clamp(2.5rem,4.7vw,4.25rem)] text-balance">
             Cherestea și materiale de construcții în Tulcea
           </h1>
           <p className="max-w-[34em] text-lg text-pretty text-[#d9d3c7] sm:text-xl">
@@ -85,21 +86,38 @@ export default async function HomePage() {
                 <ArrowRight aria-hidden="true" />
               </Link>
             </Button>
-            <Link href="#produse" className="font-semibold underline underline-offset-4 hover:text-white">
+            {/* Pe telefon, a doua acțiune e apelul: în antet butonul cu numărul apare doar de la sm în sus. */}
+            {mainPhone && (
+              <Button
+                asChild
+                size="xl"
+                variant="outlinePaper"
+                className="sm:hidden"
+              >
+                <a href={telHref(mainPhone)}>
+                  <Phone aria-hidden="true" />
+                  Sună: {mainPhone}
+                </a>
+              </Button>
+            )}
+            <Link
+              href="#produse"
+              className="font-semibold underline underline-offset-4 hover:text-white max-sm:hidden"
+            >
               Vezi produsele
             </Link>
           </div>
         </div>
-        <div className="relative min-h-[300px] flex-[1.15_1_520px] bg-ink-soft sm:min-h-[420px]">
+        <div className="relative aspect-[3/2] bg-ink-soft lg:aspect-auto lg:min-h-[560px]">
           <Image
-            src="/images/depozit-curte.jpg"
-            alt="Stive de cherestea în curtea depozitului Mateka din Tulcea"
+            src="/images/stiva-cherestea.jpg"
+            alt="Stivă de scânduri, dulapi și rigle în curtea depozitului Mateka din Tulcea"
             fill
             priority
-            sizes="(min-width: 1040px) 55vw, 100vw"
-            className="object-cover object-[60%_50%]"
+            sizes="(min-width: 1024px) 52vw, 100vw"
+            className="object-cover lg:object-[100%_50%]"
           />
-          <p className="absolute bottom-7 left-4 inline-flex items-center gap-2 rounded bg-ink px-3 py-2 text-sm font-medium text-paper">
+          <p className="absolute bottom-4 left-4 inline-flex items-center gap-2 rounded bg-ink px-3 py-2 text-sm font-medium text-paper">
             <MapPin className="size-4" aria-hidden="true" />
             Curtea depozitului, Str. Taberei 47
           </p>
@@ -128,28 +146,35 @@ export default async function HomePage() {
         <h2 className={sectionTitle}>Produse</h2>
         <div className="flex flex-wrap gap-4">
           {lumberCategory && (
-            <article className="relative flex min-h-[440px] min-w-0 flex-[1.45_1_480px] flex-col justify-end overflow-hidden rounded-lg bg-ink-soft">
-              <Image
-                src="/images/scanduri.jpg"
-                alt="Scânduri de cherestea, văzute de aproape"
-                fill
-                sizes="(min-width: 1040px) 60vw, 100vw"
-                className="object-cover"
-              />
-              <div className="relative m-4 flex max-w-[560px] flex-col gap-3 rounded-md bg-ink p-6 text-paper">
+            <article className="flex min-w-0 flex-[1.45_1_480px] flex-col overflow-hidden rounded-lg bg-ink">
+              <div className="relative aspect-[2/1] bg-ink-soft">
+                <Image
+                  src="/images/cherestea-stiva.jpg"
+                  alt="Stivă de scânduri legată, în curtea depozitului"
+                  fill
+                  sizes="(min-width: 1040px) 60vw, 100vw"
+                  className="object-cover"
+                />
+              </div>
+              <div className="flex flex-auto flex-col justify-center gap-3 p-6 text-paper sm:p-8">
                 <h3 className="display text-[40px]">{lumberCategory.title}</h3>
                 <p className="text-[#d9d3c7]">
-                  Scândură, riglă, șipcă și dulap. Se vinde la bucată, prețul se face pe m³.
+                  Scândură, riglă, șipcă și dulap. Se vinde la bucată, prețul se face pe&nbsp;m³.
                 </p>
+                {/* Butonul portocaliu „Fă lista” e deja în hero și în secțiunea listei; aici duce la dimensiuni. */}
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-3 pt-1">
-                  <Button asChild size="lg">
-                    <Link href="/oferta">Fă lista de cherestea</Link>
-                  </Button>
-                  <Link
-                    href={`/catalog/${lumberCategory.slug}`}
-                    className="font-semibold underline underline-offset-4 hover:text-white"
+                  <Button
+                    asChild
+                    size="lg"
+                    variant="outlinePaper"
                   >
-                    Vezi toate dimensiunile
+                    <Link href={`/catalog/${lumberCategory.slug}`}>
+                      Vezi toate dimensiunile
+                      <ArrowRight aria-hidden="true" />
+                    </Link>
+                  </Button>
+                  <Link href="/oferta" className="font-semibold underline underline-offset-4 hover:text-white">
+                    Fă lista de cherestea
                   </Link>
                 </div>
               </div>
@@ -164,7 +189,7 @@ export default async function HomePage() {
                   href={`/catalog/${category.slug}`}
                   className="group flex min-h-24 flex-auto items-center gap-5 rounded-lg border border-line bg-white p-5 hover:border-ink"
                 >
-                  <span className="flex size-14 shrink-0 items-center justify-center rounded-md bg-paper">
+                  <span className="shrink-0">
                     <Icon className="size-7" strokeWidth={1.6} aria-hidden="true" />
                   </span>
                   <span className="display flex-auto text-[26px] leading-[1.05]">{category.title}</span>
@@ -180,7 +205,6 @@ export default async function HomePage() {
       <section className="bg-ink text-paper">
         <div className={`${container} flex flex-wrap items-center gap-x-16 gap-y-12 py-20`}>
           <div className="flex min-w-0 flex-[1_1_440px] flex-col gap-5">
-            <p className="eyebrow text-ink-muted">Cherestea la bucată</p>
             <h2 className={`${sectionTitle} text-balance`}>Spune-ne ce bucăți îți trebuie. Volumul îl calculăm noi.</h2>
             <p className="text-pretty text-[#d9d3c7]">
               {lumberPricesShown
@@ -214,12 +238,12 @@ export default async function HomePage() {
               )}
             </div>
           </div>
-          <figure className="flex min-w-0 flex-[1_1_520px] flex-col gap-1 rounded-lg bg-white p-6 text-ink">
+          <figure className="flex min-w-0 flex-[1_1_520px] flex-col gap-1 rounded-lg bg-white p-4 text-ink sm:p-6">
             <figcaption className="flex items-center justify-between pb-3">
               <span className="text-lg font-bold">Exemplu de listă</span>
               <span className="text-sm text-muted-foreground">{countLabel(EXAMPLE_LIST.length, 'dimensiune', 'dimensiuni')}</span>
             </figcaption>
-            <div className="grid grid-cols-[1.1fr_1.7fr_0.6fr_0.9fr] gap-2 border-b-[1.5px] border-ink py-2 text-[13px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">
+            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto_auto] gap-x-3 gap-y-1 sm:grid-cols-[1.1fr_1.7fr_0.6fr_0.9fr] sm:gap-2 border-b-[1.5px] border-ink py-2 text-[13px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">
               <span>Tip</span>
               <span>Dimensiuni</span>
               <span className="text-right">Buc.</span>
@@ -228,14 +252,14 @@ export default async function HomePage() {
             {EXAMPLE_LIST.map((row) => (
               <div
                 key={row.type}
-                className="grid grid-cols-[1.1fr_1.7fr_0.6fr_0.9fr] gap-2 border-b border-[#ece8e0] py-3.5 tabular-nums"
+                className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto_auto] gap-x-3 gap-y-1 sm:grid-cols-[1.1fr_1.7fr_0.6fr_0.9fr] sm:gap-2 border-b border-[#ece8e0] py-3.5 tabular-nums"
               >
                 <span className="font-semibold">{row.type}</span>
                 <span>
                   {formatSection(row.thicknessCm, row.widthCm)} · {row.lengthM} m
                 </span>
-                <span className="text-right">{row.quantity}</span>
-                <span className="text-right">{formatVolume(row.volume)}</span>
+                <span className="text-right whitespace-nowrap">{row.quantity}</span>
+                <span className="text-right whitespace-nowrap">{formatVolume(row.volume)}</span>
               </div>
             ))}
             <div className="flex flex-wrap items-baseline justify-between gap-2 pt-4">
@@ -258,24 +282,22 @@ export default async function HomePage() {
               Lucrăm cu acești furnizori. Dacă un produs de-al lor nu e pe stoc, îl aducem la comandă.
             </p>
           </div>
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
+          {/* Un rând de nume, nu căsuțe: fără logo, căsuțele goale arătau ca locuri rezervate pentru imagini. */}
+          <ul className="flex flex-wrap items-center gap-x-10 gap-y-3 border-t border-line pt-7">
             {brands.map((brand) => {
               const logo = brand.logo
               return (
-                <li
-                  key={brand.id}
-                  className="flex h-24 items-center justify-center rounded-lg border border-line bg-white px-4"
-                >
+                <li key={brand.id} className="flex h-12 items-center">
                   {logo ? (
                     <Image
                       src={imageSrc(logo.id)}
                       alt={brand.name}
                       width={logo.width ?? 160}
                       height={logo.height ?? 60}
-                      className="max-h-12 w-auto object-contain grayscale"
+                      className="max-h-10 w-auto object-contain grayscale"
                     />
                   ) : (
-                    <span className="font-heading text-2xl font-semibold tracking-[0.06em] text-muted-foreground uppercase">
+                    <span className="font-heading text-[28px] font-semibold tracking-[0.04em] text-ink/75 uppercase">
                       {brand.name}
                     </span>
                   )}
@@ -294,11 +316,11 @@ export default async function HomePage() {
 function Benefit({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: ReactNode }) {
   return (
     <li className="flex flex-[1_1_280px] items-start gap-4">
-      <span className="flex size-12 shrink-0 items-center justify-center rounded-md border-[1.5px] border-ink">
-        <Icon className="size-6" strokeWidth={1.75} aria-hidden="true" />
+      <span className="mt-0.5 shrink-0">
+        <Icon className="size-7" strokeWidth={1.6} aria-hidden="true" />
       </span>
       <div className="flex flex-col gap-1">
-        <h3 className="text-[19px] font-bold">{title}</h3>
+        <p className="text-[19px] font-bold">{title}</p>
         <p className="text-muted-foreground">{children}</p>
       </div>
     </li>

@@ -28,10 +28,10 @@ export function SiteHeader({ settings, phones, categories }: Props) {
 
       {/* Bara de sus */}
       <div className="bg-ink text-sm text-[#d9d3c7]">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-1 px-4 py-2 sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-6 gap-y-1 px-4 py-2 max-sm:py-0 sm:px-6 lg:px-8">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
             {settings.address && (
-              <span className="inline-flex items-center gap-1.5">
+              <span className="inline-flex items-center gap-1.5 max-sm:hidden">
                 <MapPin className="size-4" aria-hidden="true" />
                 {settings.address}
               </span>
@@ -45,14 +45,14 @@ export function SiteHeader({ settings, phones, categories }: Props) {
           </div>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
             {phones.map((phone) => (
-              <a key={phone} href={telHref(phone)} className="font-semibold text-paper hover:underline">
+              <a key={phone} href={telHref(phone)} className="inline-flex items-center font-semibold text-paper hover:underline max-sm:min-h-11">
                 {phone}
               </a>
             ))}
             {settings.whatsapp && (
               <a
                 href={whatsappHref(settings.whatsapp)}
-                className="inline-flex items-center gap-1.5 text-paper hover:underline"
+                className="inline-flex items-center gap-1.5 text-paper hover:underline max-sm:min-h-11"
               >
                 <MessageCircle className="size-4" aria-hidden="true" />
                 WhatsApp
@@ -110,7 +110,7 @@ export function SiteHeader({ settings, phones, categories }: Props) {
           </div>
         </div>
         <nav aria-label="Categorii" className="border-t border-[#ece8e0]">
-          <ul className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 whitespace-nowrap sm:px-6 lg:px-8">
+          <ul className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 whitespace-nowrap max-sm:[mask-image:linear-gradient(90deg,#000_85%,transparent)] sm:px-6 lg:px-8">
             {categories.map((category) => (
               <li key={category.id}>
                 <Link

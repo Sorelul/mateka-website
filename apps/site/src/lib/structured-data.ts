@@ -22,7 +22,7 @@ export const baseOpenGraph = {
   type: 'website' as const,
 }
 
-export const DEFAULT_SHARE_IMAGE = { url: '/images/depozit-curte.jpg', alt: 'Depozitul Mateka Pro Distribution din Tulcea' }
+export const DEFAULT_SHARE_IMAGE = { url: '/images/depozit-share.jpg', alt: 'Stive de cherestea în curtea depozitului Mateka Pro Distribution din Tulcea' }
 
 /** Același @id leagă firma de oriunde apare (prima pagină, contact, ofertele produselor). */
 export const BUSINESS_ID = `${SITE_URL}/#firma`
@@ -34,7 +34,7 @@ export const businessJsonLd = (settings: PublicSiteSettings, phones: string[]) =
   name: 'Mateka Pro Distribution',
   url: `${SITE_URL}/`,
   logo: absoluteUrl('/images/logo-mateka.png'),
-  image: absoluteUrl('/images/depozit-curte.jpg'),
+  image: absoluteUrl('/images/depozit-share.jpg'),
   telephone: phones.map(toE164),
   email: settings.email || undefined,
   foundingDate: '2014',

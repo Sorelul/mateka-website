@@ -70,7 +70,7 @@ export default async function CatalogPage() {
             </div>
             <div className="flex flex-1 flex-col gap-3 p-5">
               <div className="flex items-baseline justify-between gap-4">
-                <h2 className="display text-[2rem] leading-none">
+                <h2 className="display text-[2rem]">
                   <Link
                     href={category.path}
                     className="underline-offset-4 after:absolute after:inset-0 group-hover:underline"

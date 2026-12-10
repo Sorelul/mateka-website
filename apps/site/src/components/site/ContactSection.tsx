@@ -74,24 +74,36 @@ export function ContactSection({ settings, phones, headingLevel = 'h2', title = 
             )}
           </div>
         </div>
-        <a
-          href={settings.mapsUrl ?? '#contact'}
-          className="group relative min-h-[320px] min-w-0 flex-[1.3_1_420px] overflow-hidden rounded-lg bg-ink-soft"
-        >
-          <Image
-            src="/images/depozit-curte.jpg"
-            alt=""
-            fill
-            sizes="(min-width: 1040px) 50vw, 100vw"
-            className="object-cover object-[30%_60%] transition-transform duration-500 group-hover:scale-[1.02]"
-          />
-          <span className="absolute bottom-4 left-4 inline-flex items-center gap-2 rounded bg-ink px-3.5 py-2.5 font-semibold text-paper">
-            <MapPin className="size-5" aria-hidden="true" />
-            Deschide harta
-          </span>
-        </a>
+        {settings.mapsUrl ? (
+          <a href={settings.mapsUrl} className={`group ${photoBox}`}>
+            <YardPhoto />
+            <span className="absolute bottom-4 left-4 inline-flex items-center gap-2 rounded bg-ink px-3.5 py-2.5 font-semibold text-paper">
+              <MapPin className="size-5" aria-hidden="true" />
+              Deschide harta
+            </span>
+          </a>
+        ) : (
+          // Fără link de hartă, poza nu mai trimite nicăieri (înainte ducea la #contact, adică la ea însăși).
+          <div className={photoBox}>
+            <YardPhoto />
+          </div>
+        )}
       </div>
     </section>
+  )
+}
+
+const photoBox = 'relative min-h-[320px] min-w-0 flex-[1.3_1_420px] overflow-hidden rounded-lg bg-ink-soft'
+
+function YardPhoto() {
+  return (
+    <Image
+      src="/images/curtea-depozitului.jpg"
+      alt=""
+      fill
+      sizes="(min-width: 1040px) 50vw, 100vw"
+      className="object-cover object-[60%_55%] transition-transform duration-500 group-hover:scale-[1.02]"
+    />
   )
 }
 
