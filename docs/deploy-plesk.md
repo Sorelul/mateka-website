@@ -6,6 +6,15 @@ Ce scrie „de verificat pe server” n-a putut fi încercat de pe calculatorul 
 
 În exemple, `<domeniu>` e domeniul abonamentului (de exemplu `matekaprodistribution.ro`).
 
+## Ordinea
+
+Pe domeniu e acum site-ul vechi, un WordPress, chiar pe serverul acesta. Domeniul, DNS-ul și mailul rămân unde sunt. Se schimbă doar ce arată domeniul: întâi WordPress-ul, apoi site-ul nou.
+
+1. **Pregătirile**: „Înainte de server”, „Backup la WordPress” și „Lista adreselor vechi”, la „Mutarea de pe WordPress” (la sfârșit).
+2. **Proba** pe subdomenii de test: „Proba (etapa 0)”.
+3. **Adminul live**: secțiunile 1–5, cu extensia Node.js pornită doar pe `admin.` („Adminul live, cât încă merge WordPress”). Pe domeniu rămâne WordPress.
+4. **Mutarea site-ului**, într-o seară: „Seara mutării”.
+
 ## Ce trebuie să existe
 
 - Extensiile **Git** și **Node.js** în Plesk.
@@ -18,6 +27,8 @@ Ce scrie „de verificat pe server” n-a putut fi încercat de pe calculatorul 
 ## 1. Subdomeniul `admin.`
 
 Websites & Domains → **Add Subdomain** → `admin`, în **același abonament** cu site-ul. Așa ambele aplicații au același utilizator de sistem și văd aceleași fișiere. Rădăcina documentului o setăm la pasul 4.
+
+DNS-ul domeniului e chiar în Plesk-ul acesta, deci subdomeniul apare singur în DNS. Certificatul: **SSL/TLS Certificates** → Let's Encrypt, pentru `admin.<domeniu>`. Adminul pornește doar pe https.
 
 ## 2. Repo-ul, cu extensia Git
 
@@ -65,6 +76,8 @@ La pornire, valorile din extensie au prioritate față de cele din `.env`.
 Build-ul site-ului merge cu memoria implicită a Node (local trece și cu 1 GB). Dacă totuși se oprește cu „Killed” sau „heap out of memory”, serverul are prea puțină memorie liberă. De verificat pe server.
 
 ## 4. Extensia Node.js, pentru fiecare domeniu
+
+**Pe domeniul principal, extensia se pornește abia în seara mutării** (vezi „Seara mutării”, la „Mutarea de pe WordPress”). Câmpul **Document root** schimbă pe loc ce arată domeniul: dacă îl schimbi mai devreme, WordPress-ul dispare de pe site. Până atunci, pe producție se pornește doar `admin.` (mai jos). Pe probă, `staging.` se pornește de la început.
 
 Pe domeniul principal (site-ul):
 
@@ -116,7 +129,7 @@ Pe `admin.<domeniu>`:
 | `BETTER_AUTH_URL` | `https://admin.<domeniu>`, exact cum apare în browser. Pe https, cookie-urile de login sunt `Secure`; pe http adminul nu pornește |
 | `STORAGE_DIR` | `/var/www/vhosts/<domeniu>/storage` (cale absolută, în afara copiei repo-ului; folderul se creează o dată, cu proprietarul abonamentului) |
 | `RESEND_API_KEY`, `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME` | ca la site. **Fără cheie, pe server emailurile nu pleacă deloc**: în log apar doar destinatarul, subiectul și un avertisment, nu și linkul (logurile le pot citi și alții). Deci „Am uitat parola” și linkurile pentru colegi noi au nevoie de Resend; primul administrator își ia linkul din terminal, de la `npm run admin:create` |
-| `SITE_REVALIDATE_URL`, `REVALIDATE_SECRET` | `https://<domeniu>/api/revalidate` și secretul comun cu site-ul (un șir aleator, același în ambele locuri) |
+| `SITE_REVALIDATE_URL`, `REVALIDATE_SECRET` | `https://<domeniu>/api/revalidate` și secretul comun cu site-ul (un șir aleator, același în ambele locuri). **Cât timp pe domeniu e încă WordPress, `SITE_REVALIDATE_URL` rămâne gol**, aici și în `mateka/.env`. Fără el, adminul nu anunță site-ul deloc (nici nu pune anunțurile în coadă). Altfel anunțurile ar ajunge la WordPress, care nu le știe, și s-ar tot reîncerca. Nu se pierde nimic: în seara mutării site-ul se construiește din nou, cu datele de atunci |
 | `SITE_URL` | `https://<domeniu>`: butoanele „Vezi pe site” și linkurile din emailurile cu oferta |
 | `CLIENT_IP_HEADER` | headerul cu IP-ul vizitatorului, pentru limita de încercări la login. Recomandat: `x-real-ip` (vezi mai jos). Implicit `x-forwarded-for` |
 | `TRUSTED_PROXIES` | adresele proxy-urilor noastre, separate prin virgulă (pe lângă `127.0.0.1` și `::1`), de exemplu IP-ul serverului, dacă apare la sfârșitul lui `x-forwarded-for` |
@@ -265,7 +278,7 @@ Ambele fișiere au date de clienți (nume, telefoane), iar copia bazei are și c
 
 10. Migrările: `npm run db:migrate` îl rulează primul deploy, din acțiunile de deploy (mai jos). Pe copia pusă acum nu are nimic de făcut, pentru că ea are deja tabelul cu migrările aplicate (`migrari` de la pasul 8). În logul de deploy, pasul lui trebuie să se termine fără erori.
 
-11. După ce site-ul merge (mai jos): `rm mateka_app.dump storage.tgz` din `/var/www/vhosts/<domeniu>`. Copiile rămân local, în `backup/`.
+11. După ce adminul merge și arată datele (clienții, produsele, pozele): `rm mateka_app.dump storage.tgz` din `/var/www/vhosts/<domeniu>`. Copiile rămân local, în `backup/`.
 
 **Dacă deploy-ul a rulat deja** pe baza goală, `pg_restore` se oprește cu „already exists” și, datorită `--single-transaction`, nu scrie nimic. Verifică întâi că baza e într-adevăr goală (`SELECT count(*) FROM products;` și `SELECT count(*) FROM quote_requests;` dau 0). Apoi șterge baza din Plesk, fă-o din nou cu același nume și același utilizator și reia de la pasul 7. Dacă nu sunt 0, oprește-te și întreabă.
 
@@ -301,9 +314,9 @@ Din SSH, ca utilizatorul abonamentului. Ce pui în ele e la „Cele două fișie
 ### Deploy-ul
 
 1. Git → **Deploy now**. Urmărește logul până la capăt: `npm ci`, migrările și cele două build-uri trebuie să se termine fără `ERR!`.
-2. În extensia Node.js, pe fiecare domeniu: **Restart App**.
-3. Deschide site-ul (catalogul trebuie să aibă produsele și pozele) și `admin.<domeniu>` (trebuie să apară pagina „Intră în cont”).
-4. Adresa site-ului a intrat corect în build:
+2. În extensia Node.js, pe fiecare domeniu unde e pornită: **Restart App**. Pe producție, înainte de mutare, asta înseamnă doar `admin.`.
+3. Deschide `admin.<domeniu>` (trebuie să apară pagina „Intră în cont”) și site-ul, dacă e pornit (catalogul trebuie să aibă produsele și pozele). Pe probă, site-ul e `staging.<domeniu>`. Pe producție, site-ul se verifică abia în seara mutării.
+4. Adresa site-ului a intrat corect în build. Pe probă se verifică acum, cu `staging.<domeniu>`; pe producție, în seara mutării:
 
    ```bash
    curl -s https://<domeniu>/sitemap.xml | grep -c localhost
@@ -336,7 +349,16 @@ Se face întâi pe subdomenii de test, nu pe site-ul live. De exemplu:
 
 - `staging.<domeniu>` pentru site și `admin-staging.<domeniu>` pentru admin, ambele în același abonament;
 - un folder de deploy separat (`mateka-staging`);
-- o bază Postgres separată și un `STORAGE_DIR` separat, nu cele live, umplute ca la „Primul deploy” (copia bazei locale și arhiva `storage/`).
+- o bază Postgres separată și un `STORAGE_DIR` separat, nu cele live, umplute ca la „Primul deploy” (copia bazei locale și arhiva `storage/`);
+- fără `NEXT_PUBLIC_GA_ID` și `NEXT_PUBLIC_CLARITY_ID` în `.env`-ul site-ului de probă, ca încercările să nu intre în statisticile firmei.
+
+Proba nu trebuie să ajungă în Google. Site-ul de probă are același conținut ca site-ul firmei și, fără nimic în plus, se lasă citit de motoarele de căutare. Pe `staging.<domeniu>`: **Apache & nginx Settings** → **Additional nginx directives**:
+
+```nginx
+add_header X-Robots-Tag "noindex, nofollow" always;
+```
+
+Verifică cu `curl -sI https://staging.<domeniu>/ | grep -i x-robots-tag`. De verificat pe server că headerul ajunge și la paginile servite de Node.js. Dacă nu ajunge, ține proba cât mai puțin și șterge-o după (vezi „După mutare”).
 
 Lista de verificat:
 
@@ -348,6 +370,9 @@ Lista de verificat:
 - [ ] `npm run admin:create` dă un link; după ce pui parola, intri și vezi Acasă și meniul.
 - [ ] În logul aplicației nu apare `could not determine a client IP`, iar `rate_limits` are IP-ul tău real (vezi „IP-ul vizitatorului”).
 - [ ] Un al doilea deploy (fără nicio schimbare) repornește ambele aplicații și paginile merg în continuare.
+- [ ] Domeniul apare „Verified” în Resend. „Am uitat parola” pe `admin-staging.<domeniu>` aduce emailul, iar emailul nu ajunge în spam.
+- [ ] O cerere de probă pe `staging.<domeniu>` ajunge pe email. Întâi pune-ți în „Date de pe site” pe `admin-staging.<domeniu>` emailul tău și o adresă `@<domeniu>`, pentru că pe copie adresele pentru cereri sunt goale. Adresa de pe domeniu e drumul adevărat spre depozit: o primește mailul de pe serverul acesta. Trebuie să ajungă anunțul pentru depozit, la ambele adrese și nu în spam, și confirmarea pentru client. Apoi ștergi cererea.
+- [ ] Adresele vechi: `verifica https://staging.<domeniu>` nu scrie nimic (vezi „Lista adreselor vechi”, la „Mutarea de pe WordPress”).
 
 Dacă ceva nu merge, trimite:
 
@@ -357,3 +382,121 @@ Dacă ceva nu merge, trimite:
 4. Rezultatul lui `/opt/plesk/node/22/bin/node -v` (sau ramura folosită) și o captură cu setările din extensia Node.js, **fără** valorile variabilelor.
 
 Nu trimite conținutul fișierelor `.env` și nici valorile variabilelor: au parole și chei.
+
+## Mutarea de pe WordPress
+
+### Ce e acum pe domeniu
+
+Văzut din afară, pe 10 decembrie 2026:
+
+- **WordPress**, cu WooCommerce și All in One SEO, pe Plesk-ul acesta (PHP 8.3). Fișierele lui stau, cel mai probabil, în `httpdocs`, iar baza lui e în Plesk, la Databases. De verificat pe server.
+- **DNS-ul** e tot în Plesk-ul acesta: `ns1` și `ns2.<domeniu>` arată spre același server. **Mailul** e și el aici: MX-ul e `mail.<domeniu>`, pe același server.
+- Adresa de bază e `https://<domeniu>`, fără www. Trimiterile de pe `www.` și de pe `http://` le face acum WordPress. După mutare trebuie să le facă Plesk („Seara mutării”, pasul 4).
+- WordPress-ul are Google Analytics (o etichetă Google în pagină).
+- Harta site-ului (`/sitemap.xml`) are 284 de adrese.
+- Baza nouă nu trimite nicăieri spre WordPress. Adresele vechi ale pozelor (`/wp-content/uploads/…`) apar doar în `files.source_url`, ca istoric al fiecărei poze, iar aplicațiile nu le folosesc. Verificat local, tot pe 10 decembrie 2026.
+
+Deci la mutare **nu se schimbă DNS-ul** și **mailul nu se atinge**. Se schimbă doar ce servește domeniul în Plesk: folderul `httpdocs` (WordPress) e înlocuit cu aplicația Node.js.
+
+**Nu șterge domeniul, abonamentul sau WordPress-ul din Plesk.** Mailul ține de domeniu, iar WordPress-ul e drumul înapoi până se vede că site-ul nou merge (vezi „După mutare”).
+
+### Înainte de server (o dată)
+
+- **Resend:** faci contul și adaugi domeniul la **Domains**. Înregistrările pe care le cere (de obicei DKIM la `resend._domainkey` și, pentru subdomeniul `send`, un MX și un TXT cu SPF) se pun în Plesk: **DNS Settings** → **Add Record**, exact cum le arată Resend. SPF-ul și MX-ul domeniului nu se schimbă, așa că mailul de acum merge mai departe. Înainte de probă, domeniul trebuie să apară „Verified” în Resend.
+- **Adresa de răspuns:** emailurile către clienți au ca adresă de răspuns emailul de contact din „Date de pe site”. Dacă acela e gol, clientul răspunde la `EMAIL_FROM_ADDRESS` (de exemplu `cereri@<domeniu>`). Emailul de contact trebuie completat oricum. Dacă vrei ca și răspunsurile la `cereri@` să ajungă undeva, fă-l în **Mail** ca redirecționare spre adresa depozitului.
+- **Google Analytics:** folosește proprietatea GA4 de acum, ca istoricul să continue. `NEXT_PUBLIC_GA_ID` e ID-ul de măsurare `G-…`, din GA4 → Admin → Data streams, nu eticheta `GT-…` din pagina WordPress.
+- **Search Console:** dacă proprietatea e verificată prin WordPress (un plugin, o etichetă în pagină sau un fișier în `httpdocs`), verificarea se pierde la mutare. Fă din timp o proprietate de tip **Domain**, verificată printr-un TXT în Plesk, la **DNS Settings**.
+- **Textele legale și datele firmei:** aprobate de proprietar înainte ca site-ul să fie public. Pagina de confidențialitate are nevoie și de numele furnizorului serverului (serverul se numește `srv.ynscloud.com`; de confirmat cine e furnizorul).
+
+### Backup la WordPress
+
+Înainte de primul lucru făcut pe server:
+
+1. **Backup Manager** (din abonament) → **Back Up**: tot abonamentul (configurația, fișierele, bazele și mailul). Apoi **Download**, pe calculator. De verificat pe server unde e Backup Manager în versiunea de Plesk.
+2. Notează ce are WordPress-ul și n-are site-ul nou: mesaje din formularele de contact, comenzi sau clienți WooCommerce, pagini. Rămân toate în baza WordPress, care nu se șterge la mutare.
+
+### Lista adreselor vechi
+
+Se face **cât timp pe domeniu e încă WordPress**, pentru că după mutare harta site-ului e cea nouă. Din SSH, ca utilizatorul abonamentului (merge și local, în Git Bash):
+
+```bash
+cd /var/www/vhosts/<domeniu>
+locs() { curl -sL "$1" | grep -o '<loc>[^ ]*</loc>' | sed -e 's#</\?loc>##g' -e 's#<!\[CDATA\[##' -e 's#\]\]>##'; }
+locs https://<domeniu>/sitemap.xml > harta-wordpress.txt
+{ grep -v '\.xml$' harta-wordpress.txt; for s in $(grep '\.xml$' harta-wordpress.txt); do locs "$s"; done; } | sort -u > adrese-wordpress.txt
+wc -l adrese-wordpress.txt
+```
+
+Pe 10 decembrie 2026 ieșeau 284 de adrese. Verificarea, pentru orice adresă de site (pe probă și după mutare):
+
+```bash
+verifica() { sed "s#^https://<domeniu>/#$1/#" adrese-wordpress.txt | while read -r u; do c=$(curl -s -o /dev/null -L --max-redirs 5 -w '%{http_code}' "$u"); [ "$c" = 200 ] || echo "$c $u"; done; }
+verifica https://staging.<domeniu>    # pe probă
+verifica https://<domeniu>            # după mutare
+```
+
+Dacă nu scrie nimic, toate adresele vechi ajung la o pagină. Fiecare rând scris e o adresă care nu ajunge (`404`, de exemplu). Pentru ea se adaugă o trimitere în `apps/site/next.config.ts`, la `redirects()`.
+
+### Adminul live, cât încă merge WordPress
+
+Pe producție se fac secțiunile 1–5, cu două diferențe:
+
+- extensia Node.js se pornește **doar pe `admin.`**. Pe domeniul principal nu se atinge nimic: nici Node.js, nici Document root;
+- `SITE_REVALIDATE_URL` rămâne gol, în extensia adminului și în `mateka/.env` (vezi tabelul de la secțiunea 4).
+
+Cele două sarcini programate (emailurile și ștergerea datelor vechi) se pun tot acum.
+
+De aici se lucrează în adminul adevărat, iar totul intră direct în baza finală, fără o a doua copie:
+
+- colegii își pun parola;
+- proprietarul completează „Date de pe site”: emailul de contact, adresele pentru cereri și capitalul social;
+- se pun poze la produsele care n-au.
+
+Cererile de pe site vin în continuare pe WordPress, până la mutare.
+
+### Seara mutării
+
+În afara programului. Până la pasul 5, pe domeniu rămâne WordPress-ul. De la pasul 5, domeniul arată site-ul nou.
+
+1. Pe WordPress: cererile și mesajele venite de la ultima privire se rezolvă sau se notează. După mutare, formularele WordPress nu mai sunt pe site.
+2. Înainte de orice schimbare:
+   - încă un backup al WordPress-ului (ca la „Backup la WordPress”);
+   - verifică că `adrese-wordpress.txt` există (vezi „Lista adreselor vechi”);
+   - notează (sau fă capturi) setările de acum ale domeniului principal, ca să le poți pune înapoi: **Hosting Settings** (Document root, Preferred domain, PHP), **Apache & nginx Settings** (directivele în plus, dacă sunt, și dacă e bifat **nginx caching**).
+3. Git → **Deploy now**: un build proaspăt, cu datele de acum. Logul trebuie să se termine fără erori.
+4. Pe domeniul principal, în Plesk:
+   - **Hosting Settings** → **Preferred domain**: `<domeniu>`, fără www;
+   - redirectul **Permanent SEO-safe 301 redirect from HTTP to HTTPS** bifat (la **Hosting Settings** sau la **SSL/TLS Certificates**, după versiunea de Plesk);
+   - **Apache & nginx Settings** → **Additional nginx directives**: `passenger_min_instances 1;` (vezi secțiunea 4). Directivele puse acolo pentru WordPress (rescrieri, cache), dacă sunt, se scot. Dacă **nginx caching** e bifat, se debifează: site-ul își face singur cache-ul.
+5. Extensia Node.js pe domeniul principal: câmpurile și variabilele de la secțiunea 4, apoi **Enable Node.js** și **Restart App**. Din clipa asta, domeniul arată site-ul nou.
+6. La admin: `SITE_REVALIDATE_URL=https://<domeniu>/api/revalidate`, în extensia de la `admin.` și în `mateka/.env`, apoi **Restart App** la admin. De acum, ce se schimbă în admin ajunge pe site pe loc. Ce s-a schimbat între pasul 3 și acum apare singur, în cel mult 5 minute.
+7. Verificări:
+   - prima pagină, `/catalog`, o pagină de produs și pozele se deschid;
+   - `curl -s https://<domeniu>/ | grep -c wp-content` scrie `0`, deci nu mai răspunde WordPress-ul;
+   - `curl -s https://<domeniu>/sitemap.xml | grep -c localhost` scrie `0`;
+   - `curl -sI http://<domeniu>/` și `curl -sI https://www.<domeniu>/` dau `301` spre `https://<domeniu>/`. Dacă nu dau, cele două setări de la pasul 4 nu ajung la aplicația Node.js. Atunci, la același **Additional nginx directives**, adaugă:
+     ```nginx
+     if ($scheme = http) { return 301 https://<domeniu>$request_uri; }
+     if ($host = www.<domeniu>) { return 301 https://<domeniu>$request_uri; }
+     ```
+     Let's Encrypt urmează trimiterea spre https, deci reînnoirea certificatului ar trebui să meargă și cu primul rând. De verificat pe server, cu o reînnoire manuală din **SSL/TLS Certificates** după ce adaugi rândurile.
+   - `verifica https://<domeniu>` (vezi „Lista adreselor vechi”) nu scrie nimic;
+   - o cerere de probă pe site, cu datele tale: ajung anunțul la depozit și confirmarea la tine. Apoi ștergi din admin cererea și clientul făcut de ea;
+   - după ce accepți cookie-urile pe site, vizita apare în GA4, la **Realtime**.
+8. Search Console → **Sitemaps**: trimite `https://<domeniu>/sitemap.xml`. Scoate sitemap-urile vechi ale WordPress-ului (`page-sitemap.xml`, `product-sitemap.xml` și celelalte), dacă erau trimise.
+
+### Dacă trebuie să te întorci
+
+1. Extensia Node.js pe domeniul principal → **Disable Node.js**.
+2. **Hosting Settings** → **Document root** înapoi la ce ai notat în seara mutării, la pasul 2 (de obicei `httpdocs`). De verificat pe server dacă Plesk îl pune singur înapoi la pasul 1.
+3. Directivele nginx și **nginx caching**, înapoi cum le-ai notat.
+
+WordPress-ul revine cum era: fișierele și baza lui n-au fost atinse. Preferred domain și redirectul spre https pot rămâne, pentru că fac același lucru ca WordPress-ul. Cererile trimise pe site-ul nou între timp rămân în admin.
+
+### După mutare
+
+- Timp de două săptămâni, urmărește Search Console → **Pages** → „Not found (404)” și logul aplicației. Pentru adresele vechi care lipsesc se adaugă trimiteri în `apps/site/next.config.ts`.
+- Pozele de pe WordPress (`/wp-content/uploads/…`) dau 404 după mutare, de exemplu cele din Google Images. Dacă în Search Console apar multe, ele se pot trimite la `/poze/<id>`: legătura dintre adresa veche și poza nouă e în `files.source_url`. Pentru asta trebuie scris puțin cod.
+- WordPress-ul rămâne oprit și neatins una-trei luni. Apoi faci un ultim backup (descărcat) și îl ștergi din **WP Toolkit**, cu fișierele din `httpdocs` și cu baza lui. Domeniul și abonamentul rămân.
+- Proba se șterge după ce mutarea a mers: subdomeniile `staging.` și `admin-staging.`, baza lor și folderele `mateka-staging` și `STORAGE_DIR`-ul probei.
+- **Backup programat:** **Backup Manager** → **Schedule**, zilnic, pentru tot abonamentul. Prinde baza Postgres, `storage/`, `mateka/` cu cele două `.env` și mailul. De verificat pe server că baza Postgres apare în backup. Cel mai bine, și o copie în afara serverului (**Remote Storage** în Backup Manager: FTP sau S3).
