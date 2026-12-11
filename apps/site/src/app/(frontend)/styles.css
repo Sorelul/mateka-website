@@ -116,10 +116,10 @@
 
   /*
    * Înălțimea rândului lasă loc virguliței de sub Ș și Ț: la 0,95 ea intra în rândul următor și se citea
-   * ca accent („DÉ”, „TULCEA´”).
+   * ca accent („DÉ”, „TULCEA´”), iar la 1,1 încă părea să atârne deasupra rândului de dedesubt.
    */
   .display {
-    @apply font-heading font-bold uppercase leading-[1.1];
+    @apply font-heading font-bold uppercase leading-[1.15];
   }
 
   /* Descrierile de produs (Lexical → HTML), inclusiv tabelele importate de pe site-ul vechi. */
