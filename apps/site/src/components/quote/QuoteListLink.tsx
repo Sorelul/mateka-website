@@ -5,10 +5,12 @@ import Link from 'next/link'
 
 import { Button } from '@/components/ui/button'
 import { countLabel } from '@/lib/lumber'
+import { useLumberList } from '@/lib/lumber-list'
 import { useQuoteList } from '@/lib/quote-list'
 
 export function QuoteListLink() {
-  const count = useQuoteList().length
+  // Produsele din catalog și rândurile de cherestea (dimensiune + lungime): toate ajung în aceeași cerere.
+  const count = useQuoteList().length + useLumberList().length
 
   return (
     <Button asChild variant="ink" size="lg">

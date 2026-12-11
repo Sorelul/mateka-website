@@ -28,6 +28,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { telHref } from '@/lib/contact'
 import type { LumberCatalogType, LumberSection } from '@/lib/lumber-catalog'
+import { clearLumberList, replaceLumberList, useLumberList, type LumberListLine } from '@/lib/lumber-list'
 import { clearQuoteList, removeFromQuoteList, setQuoteListQuantity, useQuoteList } from '@/lib/quote-list'
 import { countLabel, formatDecimal, formatVolume, type LumberType } from '@/lib/lumber'
 
@@ -92,10 +93,16 @@ async function shrinkImage(file: File): Promise<File> {
 }
 
 export function QuoteForm({ catalog, phones, responseTime, initialProductId }: Props) {
-  const sectionsById = useMemo(() => {
-    const map = new Map<number, LumberSection>()
-    for (const group of catalog) for (const section of group.sections) map.set(section.productId, section)
-    return map
+  const { sectionsById, typeById } = useMemo(() => {
+    const sections = new Map<number, LumberSection>()
+    const types = new Map<number, LumberType>()
+    for (const group of catalog) {
+      for (const section of group.sections) {
+        sections.set(section.productId, section)
+        types.set(section.productId, group.type)
+      }
+    }
+    return { sectionsById: sections, typeById: types }
   }, [catalog])
 
   const firstRow = (key: number, preferredProductId?: number | null): Row | null => {
@@ -108,10 +115,36 @@ export function QuoteForm({ catalog, phones, responseTime, initialProductId }: P
     return { key, type: group.type, productId: section.productId, lengthM: pickLength(section), quantity: '' }
   }
 
-  const [rows, setRows] = useState<Row[]>(() => {
-    const first = firstRow(1, initialProductId)
-    return first ? [first] : []
-  })
+  /**
+   * Rândurile din lista salvată în browser (făcută pe pagina Cherestea), fără dimensiunile sau lungimile
+   * care între timp nu mai sunt pe site. Produsul de pe care s-a venit se adaugă la sfârșit, gol, dacă nu
+   * e deja în listă; fără nimic din toate astea, un rând gol, ca până acum.
+   */
+  const rowsFromList = (lines: LumberListLine[]): Row[] => {
+    const listed: Row[] = []
+    for (const line of lines) {
+      const section = sectionsById.get(line.productId)
+      const type = typeById.get(line.productId)
+      if (!section || !type || !section.lengthsM.includes(line.lengthM)) continue
+      listed.push({
+        key: listed.length + 1,
+        type,
+        productId: line.productId,
+        lengthM: line.lengthM,
+        quantity: String(line.quantity),
+      })
+    }
+    const needsPreferred = initialProductId ? !listed.some((row) => row.productId === initialProductId) : listed.length === 0
+    if (!needsPreferred) return listed
+    const extra = firstRow(listed.length + 1, initialProductId)
+    return extra ? [...listed, extra] : listed
+  }
+
+  // Până la prima modificare, formularul arată lista salvată (pe server și la hidratare e goală, apoi
+  // apare). De la prima modificare rândurile sunt ale formularului, care le scrie înapoi în listă.
+  const storedLumber = useLumberList()
+  const [editedRows, setEditedRows] = useState<Row[] | null>(null)
+  const rows = editedRows ?? rowsFromList(storedLumber)
   const listedProducts = useQuoteList()
   const [delivery, setDelivery] = useState<'pickup' | 'city' | 'county'>('pickup')
   const [fileName, setFileName] = useState('')
@@ -144,6 +177,7 @@ export function QuoteForm({ catalog, phones, responseTime, initialProductId }: P
       // „generate_lead” e evenimentul recomandat de GA4 pentru un client nou; se marchează ca „key event”.
       track('generate_lead', { form: 'cerere_oferta', summary: state.summary })
       clearQuoteList()
+      clearLumberList()
     }
     if (state.status === 'error') {
       errorRef.current?.focus()
@@ -164,8 +198,16 @@ export function QuoteForm({ catalog, phones, responseTime, initialProductId }: P
     field?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }, [helpFocusRequest])
 
-  const updateRow =(key: number, change: (row: Row) => Row) =>
-    setRows((current) => current.map((row) => (row.key === key ? change(row) : row)))
+  /** Fiecare schimbare ajunge și în lista salvată, ca s-o vadă pagina Cherestea și antetul. */
+  const commitRows = (next: Row[]) => {
+    setEditedRows(next)
+    replaceLumberList(
+      next.map((row) => ({ productId: row.productId, lengthM: row.lengthM, quantity: parseQuantity(row.quantity) })),
+    )
+  }
+
+  const updateRow = (key: number, change: (row: Row) => Row) =>
+    commitRows(rows.map((row) => (row.key === key ? change(row) : row)))
 
   const changeType = (key: number, type: LumberType) =>
     updateRow(key, (row) => {
@@ -184,19 +226,19 @@ export function QuoteForm({ catalog, phones, responseTime, initialProductId }: P
   const stepQuantity = (key: number, delta: number) =>
     updateRow(key, (row) => ({ ...row, quantity: String(Math.max(1, parseQuantity(row.quantity) + delta)) }))
 
-  const addRow = () =>
-    setRows((current) => {
-      const key = current.reduce((max, row) => Math.max(max, row.key), 0) + 1
-      const last = current[current.length - 1]
-      if (!last) {
-        const first = firstRow(key)
-        return first ? [first] : []
-      }
-      // Rândul nou pornește de la ultimul (de obicei se cer mai multe lungimi din același tip).
-      return [...current, { ...last, key, quantity: '' }]
-    })
+  const addRow = () => {
+    const key = rows.reduce((max, row) => Math.max(max, row.key), 0) + 1
+    const last = rows[rows.length - 1]
+    if (!last) {
+      const first = firstRow(key)
+      commitRows(first ? [first] : [])
+      return
+    }
+    // Rândul nou pornește de la ultimul (de obicei se cer mai multe lungimi din același tip).
+    commitRows([...rows, { ...last, key, quantity: '' }])
+  }
 
-  const removeRow = (key: number) => setRows((current) => current.filter((row) => row.key !== key))
+  const removeRow = (key: number) => commitRows(rows.filter((row) => row.key !== key))
 
   const computed = rows.map((row) => {
     const section = sectionsById.get(row.productId)
@@ -450,18 +492,19 @@ export function QuoteForm({ catalog, phones, responseTime, initialProductId }: P
                       >
                         <Minus className="size-5" aria-hidden="true" />
                       </button>
+                      {/* Text, nu „number”: o literă scăpată („e”, „-”) nu mai golește câmpul (și rândul din listă). */}
                       <input
                         id={`buc-${row.key}`}
-                        type="number"
+                        type="text"
                         inputMode="numeric"
-                        min={1}
-                        max={10000}
+                        pattern="[0-9]*"
+                        autoComplete="off"
                         placeholder="ex. 20"
                         value={row.quantity}
                         onChange={(event) =>
-                          updateRow(row.key, (current) => ({ ...current, quantity: event.target.value.replace(/\D/g, '') }))
+                          updateRow(row.key, (current) => ({ ...current, quantity: event.target.value.replace(/\D/g, '').slice(0, 5) }))
                         }
-                        className="h-12 w-full min-w-0 border-[1.5px] border-input bg-white px-1.5 text-center text-lg font-bold tabular-nums placeholder:text-base placeholder:font-normal [appearance:textfield] focus-visible:border-ring [&::-webkit-inner-spin-button]:appearance-none"
+                        className="h-12 w-full min-w-0 border-[1.5px] border-input bg-white px-1.5 text-center text-lg font-bold tabular-nums placeholder:text-base placeholder:font-normal focus-visible:border-ring"
                       />
                       <button
                         type="button"

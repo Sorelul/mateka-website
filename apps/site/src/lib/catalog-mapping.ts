@@ -46,6 +46,8 @@ export type LumberSection = {
   thicknessCm: number
   widthCm: number
   lengthsM: number[]
+  /** Doar la „Preț afișat” („2.400,00 lei / m³”); la „Cere ofertă” prețul nici nu e citit din bază. */
+  priceText: string | null
 }
 
 export type LumberCatalogType = {
@@ -149,6 +151,7 @@ export const groupLumber = (products: SiteProductSummary[]): LumberCatalogType[]
       thicknessCm: lumber.thicknessCm,
       widthCm: lumber.widthCm,
       lengthsM: [...lumber.lengthsM].sort((a, b) => a - b),
+      priceText: priceText(product.price),
     })
     byType.set(type, sections)
   }

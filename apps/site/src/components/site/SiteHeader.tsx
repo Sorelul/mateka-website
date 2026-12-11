@@ -3,6 +3,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 
 import { QuoteListLink } from '@/components/quote/QuoteListLink'
+import { CategoryNavLink } from '@/components/site/CategoryNavLink'
 import { Button } from '@/components/ui/button'
 import { telHref, whatsappHref } from '@/lib/contact'
 import type { PublicSiteSettings } from '@/lib/site'
@@ -113,21 +114,11 @@ export function SiteHeader({ settings, phones, categories }: Props) {
           <ul className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 whitespace-nowrap max-sm:[mask-image:linear-gradient(90deg,#000_85%,transparent)] sm:px-6 lg:px-8">
             {categories.map((category) => (
               <li key={category.id}>
-                <Link
-                  href={`/catalog/${category.slug}`}
-                  className="block border-b-[3px] border-transparent px-3.5 py-3 font-medium hover:border-ink"
-                >
-                  {category.title}
-                </Link>
+                <CategoryNavLink href={`/catalog/${category.slug}`}>{category.title}</CategoryNavLink>
               </li>
             ))}
             <li>
-              <Link
-                href="/contact"
-                className="block border-b-[3px] border-transparent px-3.5 py-3 font-medium hover:border-ink"
-              >
-                Contact
-              </Link>
+              <CategoryNavLink href="/contact">Contact</CategoryNavLink>
             </li>
           </ul>
         </nav>

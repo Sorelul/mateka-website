@@ -96,6 +96,12 @@
     outline: 3px solid var(--ring);
     outline-offset: 2px;
   }
+  /* Bara „Lista ta” de jos, de pe pagina Cherestea (telefon): finalul paginii nu rămâne sub ea. */
+  @media (width < 64rem) {
+    body[data-lista-cherestea] {
+      padding-bottom: calc(4.75rem + env(safe-area-inset-bottom));
+    }
+  }
 }
 
 @layer components {

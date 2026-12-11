@@ -12,7 +12,8 @@ export const getLumberCatalog = cache(async () => groupLumber(await getCatalogPr
 
 /**
  * Măcar o cherestea vizibilă are „Preț afișat”: atunci textele nu mai spun că prețul la cherestea nu
- * apare pe site. Se calculează pe server; în pagină ajunge doar acest boolean, niciun preț.
+ * apare pe site. Prețurile afișate ajung în pagină pe rândul lor (`LumberSection.priceText`); cele de la
+ * „Cere ofertă” nu sunt citite deloc din bază.
  */
 export const getLumberPricesShown = cache(async (): Promise<boolean> =>
   (await getCatalogProducts()).some((product) => product.kind === 'lumber' && product.price !== null),
